@@ -50,6 +50,10 @@
       </div>
 
       <div class="topbar-actions">
+        <button id="openOpeningBtn" class="btn btn-ghost" title="設定現金、銀行與信用卡開帳餘額">
+          <span>🏦</span>
+          <span>開帳設定</span>
+        </button>
         <button id="openScannerBtn" class="btn btn-ghost" title="掃描台灣電子發票 QR Code">
           <span>📷</span>
           <span>掃發票</span>
@@ -378,11 +382,19 @@
         <button class="icon-btn modal-close" data-close="accountsModal" aria-label="關閉">✕</button>
       </div>
       <div class="modal-body">
-        <p class="modal-hint">調整各帳戶開帳初始餘額（信用卡請填「開帳前既有未繳金額」，通常為 0），或新增銀行／信用卡帳本。</p>
+        <p class="modal-hint">填寫你目前的<strong>現金餘額、銀行活存、行動支付餘額與信用卡未繳卡費</strong>，即可完成開帳；也可在下方新增多個銀行或信用卡帳本。</p>
         <form id="accountsForm" class="stack-fields">
+          <label class="opening-reset-box">
+            <input type="checkbox" id="openingClearTx" />
+            <span>
+              <strong>從今天正式開帳（清除目前交易紀錄）</strong>
+              <small id="openingClearHint">勾選後會清空示範資料，讓首頁餘額完全等於你下方輸入的金額。</small>
+            </span>
+          </label>
           <div id="accountFields" class="stack-fields"></div>
           <div class="modal-footer">
-            <button type="submit" class="btn btn-primary">儲存所有帳戶設定</button>
+            <button type="button" class="btn btn-ghost" data-close="accountsModal">取消</button>
+            <button type="submit" class="btn btn-primary">完成開帳 / 儲存帳戶</button>
           </div>
         </form>
 

@@ -1414,6 +1414,14 @@
   }
 
   function openAccountsModal() {
+    const hasSample = data.transactions.some((t) => String(t.id).startsWith('tx_2026'));
+    const clearBox = $('openingClearTx');
+    if (clearBox) {
+      clearBox.checked = hasSample;
+      $('openingClearHint').textContent = hasSample
+        ? '偵測到目前為範例資料，建議勾選此項以清除示範紀錄，直接用下方金額正式開帳。'
+        : `目前共有 ${data.transactions.length} 筆交易；若只想微調初始餘額，請不要勾選此項。`;
+    }
     renderAccountManagerRows();
     openModal('accountsModal');
   }
@@ -1618,6 +1626,7 @@
     });
 
     $('openAddTxBtn').addEventListener('click', () => openTxModal(null));
+    $('openOpeningBtn').addEventListener('click', openAccountsModal);
     $('quickTransferBtn').addEventListener('click', () => openTxModal(null, { title: '帳戶轉帳 / 領現 / 繳卡費', type: 'transfer' }));
     $('openScannerBtn').addEventListener('click', () => {
       $('parsedInvoiceCard').classList.add('hidden');
@@ -1831,6 +1840,15 @@
     $('accountsForm').addEventListener('submit', (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
+      const shouldClear = $('openingClearTx')?.checked;
+      if (shouldClear && data.transactions.length > 0) {
+        if (!confirm(`確定要清空目前的 ${data.transactions.length} 筆交易紀錄，並以下方金額作為今日真實餘額正式開帳嗎？`)) {
+          return;
+        }
+        data.transactions = [];
+        uiState.selectedMonth = getTodayStr().slice(0, 7);
+        uiState.allTime = false;
+      }
       data.accounts.forEach((acc) => {
         const newName = String(fd.get(`name_${acc.id}`) || '').trim();
         if (newName) acc.name = newName;
@@ -1841,9 +1859,10 @@
         }
       });
       saveData();
+      syncControls();
       renderAll();
       closeModal('accountsModal');
-      showToast('已更新開帳與帳戶設定');
+      showToast(shouldClear ? '🎉 已完成正式開帳，祝記帳順利！' : '已更新開帳與帳戶設定');
     });
 
     $('accountFields').addEventListener('click', (e) => {

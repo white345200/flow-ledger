@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="robots" content="noindex,nofollow" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="FlowLedger" />
+  <meta name="theme-color" content="#4f46e5" />
+  <title>FlowLedger — 視覺化個人記帳系統</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+            <rect x="2" y="3" width="20" height="18" rx="5" fill="currentColor" opacity="0.16"/>
+            <path d="M6 15L10 11L13.5 14L18 8.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="18" cy="8.5" r="2" fill="currentColor"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">FlowLedger</h1>
+          <p class="brand-subtitle">視覺化個人記帳系統</p>
+        </div>
+      </div>
+
+      <div class="month-switcher" role="group" aria-label="月份切換">
+        <button id="prevMonthBtn" class="icon-btn" title="上一個月" aria-label="上一個月">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <input type="month" id="monthPicker" class="month-input" aria-label="選擇月份" />
+        <button id="nextMonthBtn" class="icon-btn" title="下一個月" aria-label="下一個月">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
+        <button id="allTimeToggle" class="chip-btn" title="切換顯示全部期間">全部期間</button>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="dataModalBtn" class="btn btn-ghost" title="資料備份與匯入">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>資料管理</span>
+        </button>
+        <button id="themeToggleBtn" class="icon-btn" title="切換深淺色主題" aria-label="切換深淺色主題">
+          <span id="themeIcon">🌙</span>
+        </button>
+        <button id="openAddTxBtn" class="btn btn-primary">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          <span>新增記帳</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <!-- KPI Cards -->
+      <section class="kpi-grid" aria-label="財務總覽指標">
+        <article class="card kpi-card kpi-balance">
+          <div class="kpi-head">
+            <span class="kpi-label" id="kpiBalanceLabel">本月結餘</span>
+            <span class="kpi-badge" id="kpiSavingsRate">儲蓄率 --%</span>
+          </div>
+          <div class="kpi-value" id="kpiBalanceValue">NT$ 0</div>
+          <div class="kpi-foot" id="kpiBalanceFoot">淨收支（收入 − 支出）</div>
+        </article>
+
+        <article class="card kpi-card kpi-income">
+          <div class="kpi-head">
+            <span class="kpi-label" id="kpiIncomeLabel">本月總收入</span>
+            <span class="kpi-dot dot-income"></span>
+          </div>
+          <div class="kpi-value text-income" id="kpiIncomeValue">NT$ 0</div>
+          <div class="kpi-foot" id="kpiIncomeDelta">較上月 --</div>
+        </article>
+
+        <article class="card kpi-card kpi-expense">
+          <div class="kpi-head">
+            <span class="kpi-label" id="kpiExpenseLabel">本月總支出</span>
+            <span class="kpi-dot dot-expense"></span>
+          </div>
+          <div class="kpi-value text-expense" id="kpiExpenseValue">NT$ 0</div>
+          <div class="kpi-foot" id="kpiExpenseDelta">較上月 --</div>
+        </article>
+
+        <article class="card kpi-card kpi-assets">
+          <div class="kpi-head">
+            <span class="kpi-label">總資產淨值</span>
+            <span class="kpi-badge badge-neutral" id="kpiTxCount">0 筆紀錄</span>
+          </div>
+          <div class="kpi-value" id="kpiAssetsValue">NT$ 0</div>
+          <div class="kpi-foot">所有帳戶即時總餘額</div>
+        </article>
+      </section>
+
+      <!-- Charts Row -->
+      <section class="grid-two-col">
+        <!-- Trend Chart -->
+        <article class="card chart-card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">收支趨勢分析</h2>
+              <p class="card-desc" id="trendSubtitle">近 6 個月收入、支出與結餘走勢</p>
+            </div>
+            <div class="segmented" role="tablist">
+              <button class="seg-btn active" data-trend="monthly" role="tab" aria-selected="true">近 6 個月</button>
+              <button class="seg-btn" data-trend="daily" role="tab" aria-selected="false">本月每日</button>
+            </div>
+          </div>
+          <div class="chart-legend" id="trendLegend">
+            <span class="legend-item"><i class="swatch swatch-income"></i>收入</span>
+            <span class="legend-item"><i class="swatch swatch-expense"></i>支出</span>
+            <span class="legend-item"><i class="swatch swatch-net"></i>結餘趨勢</span>
+          </div>
+          <div class="chart-stage" id="trendChartContainer"></div>
+        </article>
+
+        <!-- Category Donut Chart -->
+        <article class="card chart-card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">支出分類佔比</h2>
+              <p class="card-desc" id="donutSubtitle">各分類消費金額與比例</p>
+            </div>
+            <span class="pill" id="topCategoryPill">最高：--</span>
+          </div>
+          <div class="donut-layout">
+            <div class="donut-stage" id="donutChartContainer"></div>
+            <div class="donut-legend" id="donutLegend"></div>
+          </div>
+        </article>
+      </section>
+
+      <!-- Budget & Accounts Row -->
+      <section class="grid-two-col">
+        <!-- Budget Tracker -->
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">月度分類預算監控</h2>
+              <p class="card-desc" id="budgetSummaryText">總預算使用進度</p>
+            </div>
+            <button id="editBudgetBtn" class="btn btn-sm btn-ghost">編輯預算</button>
+          </div>
+          <div class="budget-list" id="budgetList"></div>
+        </article>
+
+        <!-- Accounts Summary -->
+        <article class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">帳戶餘額總覽</h2>
+              <p class="card-desc">依初始餘額與所有交易即時計算</p>
+            </div>
+            <button id="editAccountsBtn" class="btn btn-sm btn-ghost">調整初始餘額</button>
+          </div>
+          <div class="account-list" id="accountList"></div>
+        </article>
+      </section>
+
+      <!-- Transactions List -->
+      <section class="card transactions-card">
+        <div class="card-header tx-header">
+          <div>
+            <h2 class="card-title">交易明細紀錄</h2>
+            <p class="card-desc" id="txResultSummary">顯示 0 筆交易</p>
+          </div>
+          <div class="filter-bar">
+            <div class="search-box">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input type="search" id="searchInput" placeholder="搜尋備註或分類..." />
+            </div>
+            <select id="filterType" aria-label="篩選收支類型">
+              <option value="all">全部類型</option>
+              <option value="expense">僅看支出</option>
+              <option value="income">僅看收入</option>
+            </select>
+            <select id="filterCategory" aria-label="篩選分類">
+              <option value="all">全部分類</option>
+            </select>
+            <select id="filterAccount" aria-label="篩選帳戶">
+              <option value="all">全部帳戶</option>
+            </select>
+            <select id="sortBy" aria-label="排序方式">
+              <option value="date_desc">日期：新到舊</option>
+              <option value="date_asc">日期：舊到新</option>
+              <option value="amount_desc">金額：高到低</option>
+              <option value="amount_asc">金額：低到高</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="tx-table">
+            <thead>
+              <tr>
+                <th>日期</th>
+                <th>分類</th>
+                <th>備註說明</th>
+                <th>帳戶</th>
+                <th class="align-right">金額</th>
+                <th class="align-right">操作</th>
+              </tr>
+            </thead>
+            <tbody id="txTableBody"></tbody>
+          </table>
+        </div>
+        <div id="emptyState" class="empty-state hidden">
+          <div class="empty-icon">🧾</div>
+          <h3>目前沒有符合條件的交易紀錄</h3>
+          <p>點擊右上角「新增記帳」開始記錄，或調整上方篩選條件。</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Floating Chart Tooltip -->
+  <div id="chartTooltip" class="chart-tooltip hidden" role="tooltip"></div>
+
+  <!-- Modal: Add / Edit Transaction -->
+  <div id="txModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="txModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="txModalTitle">新增記帳</h3>
+        <button class="icon-btn modal-close" data-close="txModal" aria-label="關閉">✕</button>
+      </div>
+      <form id="txForm" class="modal-body">
+        <input type="hidden" id="txId" />
+        <div class="type-toggle" role="radiogroup" aria-label="交易類型">
+          <button type="button" class="type-btn active expense" data-type="expense">💸 支出</button>
+          <button type="button" class="type-btn income" data-type="income">💰 收入</button>
+        </div>
+
+        <div class="form-row-2">
+          <label class="field">
+            <span>金額 (NT$)</span>
+            <input type="number" id="txAmount" min="1" step="1" placeholder="例如：250" required />
+          </label>
+          <label class="field">
+            <span>日期</span>
+            <input type="date" id="txDate" required />
+          </label>
+        </div>
+
+        <div class="field">
+          <span>分類</span>
+          <div id="categoryPicker" class="category-grid"></div>
+          <input type="hidden" id="txCategory" required />
+        </div>
+
+        <div class="form-row-2">
+          <label class="field">
+            <span>帳戶</span>
+            <select id="txAccount" required></select>
+          </label>
+          <label class="field">
+            <span>備註</span>
+            <input type="text" id="txNote" maxlength="60" placeholder="例如：午餐、通勤、薪資..." />
+          </label>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close="txModal">取消</button>
+          <button type="submit" class="btn btn-primary" id="txSubmitBtn">儲存紀錄</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Edit Budgets -->
+  <div id="budgetModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="budgetModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="budgetModalTitle">編輯月度分類預算</h3>
+        <button class="icon-btn modal-close" data-close="budgetModal" aria-label="關閉">✕</button>
+      </div>
+      <form id="budgetForm" class="modal-body">
+        <div id="budgetFields" class="budget-form-grid"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close="budgetModal">取消</button>
+          <button type="submit" class="btn btn-primary">儲存預算</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Edit Accounts -->
+  <div id="accountsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="accountsModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="accountsModalTitle">調整帳戶初始餘額</h3>
+        <button class="icon-btn modal-close" data-close="accountsModal" aria-label="關閉">✕</button>
+      </div>
+      <form id="accountsForm" class="modal-body">
+        <p class="modal-hint">設定各帳戶在開始記帳前的起始餘額，系統會自動加上後續所有收支紀錄。</p>
+        <div id="accountFields" class="stack-fields"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close="accountsModal">取消</button>
+          <button type="submit" class="btn btn-primary">儲存餘額</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Data Management -->
+  <div id="dataModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="dataModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="dataModalTitle">資料備份與管理</h3>
+        <button class="icon-btn modal-close" data-close="dataModal" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body data-actions-grid">
+        <div class="data-action-item">
+          <div>
+            <h4>匯出 JSON 完整備份</h4>
+            <p>包含帳戶、預算與全部交易紀錄，可隨時還原。</p>
+          </div>
+          <button id="exportJsonBtn" class="btn btn-ghost">匯出 JSON</button>
+        </div>
+        <div class="data-action-item">
+          <div>
+            <h4>匯入 JSON 資料檔</h4>
+            <p>可匯入先前備份或 <code>data/sample-data.json</code>。</p>
+          </div>
+          <label class="btn btn-ghost file-label">
+            選擇檔案
+            <input type="file" id="importJsonInput" accept=".json,application/json" hidden />
+          </label>
+        </div>
+        <div class="data-action-item">
+          <div>
+            <h4>匯出 CSV 報表（Excel 相容）</h4>
+            <p>下載目前所有交易明細，含 UTF-8 BOM 不亂碼。</p>
+          </div>
+          <button id="exportCsvBtn" class="btn btn-ghost">匯出 CSV</button>
+        </div>
+        <div class="data-action-item">
+          <div>
+            <h4>重置為範例資料</h4>
+            <p>恢復預設的 6 個月示範記帳資料以便預覽圖表。</p>
+          </div>
+          <button id="resetSampleBtn" class="btn btn-ghost">載入範例</button>
+        </div>
+        <div class="data-action-item danger-zone">
+          <div>
+            <h4>清空全部交易紀錄</h4>
+            <p>清除所有收支紀錄（保留帳戶與預算設定）。</p>
+          </div>
+          <button id="clearDataBtn" class="btn btn-danger">清空紀錄</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

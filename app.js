@@ -155,10 +155,23 @@
     modalSelectedCategory: 'food',
   };
 
-  // Camera scanner state
+  // Camera scanner & carrier state
   let cameraStream = null;
   let scanRafId = null;
   let lastParsedInvoice = null;
+  let pendingCsvRows = [];
+
+  const CODE39_MAP = {
+    '0': 'nnnwwnwnn', '1': 'wnnwnnnnw', '2': 'nnwwnnnnw', '3': 'wnwwnnnnn', '4': 'nnnwwnnnw',
+    '5': 'wnnwwnnnn', '6': 'nnwwwnnnn', '7': 'nnnwnnwnw', '8': 'wnnwnnwnn', '9': 'nnwwnnwnn',
+    A: 'wnnnnwnnw', B: 'nnwnnwnnw', C: 'wnwnnwnnn', D: 'nnnnwwnnw', E: 'wnnnwwnnn',
+    F: 'nnwnwwnnn', G: 'nnnnnwwnw', H: 'wnnnnwwnn', I: 'nnwnnwwnn', J: 'nnnnwwwnn',
+    K: 'wnnnnnnww', L: 'nnwnnnnww', M: 'wnwnnnnwn', N: 'nnnnwnnww', O: 'wnnnwnnwn',
+    P: 'nnwnwnnwn', Q: 'nnnnnnwww', R: 'wnnnnnwwn', S: 'nnwnnnwwn', T: 'nnnnwnwwn',
+    U: 'wwnnnnnnw', V: 'nwwnnnnnw', W: 'wwwnnnnnn', X: 'nwnnwnnnw', Y: 'wwnnwnnnn',
+    Z: 'nwwnwnnnn', '-': 'nwnnnnwnw', '.': 'wwnnnnwnn', ' ': 'nwwnnnwnn', '$': 'nwnwnwnnn',
+    '/': 'nwnwnnnwn', '+': 'nwnnnwnwn', '%': 'nnnwnwnwn', '*': 'nwnnwnwnn',
+  };
 
   const $ = (id) => document.getElementById(id);
 
@@ -404,6 +417,7 @@
     fillAccounts($('txToAccount'), false, true);
     fillAccounts($('newPresetAccount'), false, false);
     fillAccounts($('newRecAccount'), false, false);
+    if ($('csvImportAccount')) fillAccounts($('csvImportAccount'), false, true);
 
     // Preset categories (expense)
     const preCat = $('newPresetCategory');
@@ -1240,6 +1254,271 @@
     setTimeout(() => $('txAmount').focus(), 40);
   }
 
+  // ================= Carrier Barcode (Code 39) & Multi-Format Carrier CSV =================
+  function renderCarrierBarcode() {
+    const stage = $('carrierBarcodeStage');
+    const code = String(data.carrierCode || '').trim().toUpperCase();
+    if ($('carrierCodeInput')) $('carrierCodeInput').value = code;
+
+    if (!code) {
+      stage.innerHTML = '<div class="barcode-empty">尚未設定手機條碼，請於上方輸入您的載具條碼（例如 /AB12345）</div>';
+      return;
+    }
+
+    const encoded = `*${code}*`;
+    const narrow = 2.4;
+    const wide = 6.2;
+    const height = 84;
+    const quiet = 18;
+    let x = quiet;
+    let rects = '';
+
+    for (let ci = 0; ci < encoded.length; ci++) {
+      const pattern = CODE39_MAP[encoded[ci]];
+      if (!pattern) continue;
+      for (let pi = 0; pi < pattern.length; pi++) {
+        const w = pattern[pi] === 'w' ? wide : narrow;
+        if (pi % 2 === 0) {
+          rects += `<rect x="${x.toFixed(1)}" y="6" width="${w.toFixed(1)}" height="${height}" fill="#0f172a" />`;
+        }
+        x += w;
+      }
+      x += narrow; // inter-character gap
+    }
+    const totalW = Math.ceil(x + quiet);
+
+    stage.innerHTML = `
+      <svg viewBox="0 0 ${totalW} ${height + 12}" width="${Math.min(380, totalW)}" role="img" aria-label="手機條碼 ${escapeHtml(code)}">
+        <rect x="0" y="0" width="${totalW}" height="${height + 12}" fill="#ffffff" />
+        ${rects}
+      </svg>
+      <div class="barcode-code-text">${escapeHtml(code)}</div>
+      <small style="color:#64748b;">財政部電子發票手機條碼 · 結帳時調高螢幕亮度即可刷取</small>
+    `;
+  }
+
+  function normalizeCsvDate(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return null;
+    // YYYYMMDD
+    if (/^\d{8}$/.test(s)) return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;
+    // ROC YYY/MM/DD or YYY-MM-DD or YYYMMDD
+    const roc = s.match(/^(\d{3})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+    if (roc) {
+      return `${Number(roc[1]) + 1911}-${roc[2].padStart(2, '0')}-${roc[3].padStart(2, '0')}`;
+    }
+    const iso = s.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+    if (iso) {
+      return `${iso[1]}-${iso[2].padStart(2, '0')}-${iso[3].padStart(2, '0')}`;
+    }
+    return null;
+  }
+
+  function parseCsvLine(line) {
+    const out = [];
+    let cur = '';
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (inQuotes && line[i + 1] === '"') {
+          cur += '"';
+          i++;
+        } else {
+          inQuotes = !inQuotes;
+        }
+      } else if (ch === ',' && !inQuotes) {
+        out.push(cur.trim());
+        cur = '';
+      } else {
+        cur += ch;
+      }
+    }
+    out.push(cur.trim());
+    return out;
+  }
+
+  function parseCarrierCsv(text) {
+    const lines = String(text || '')
+      .replace(/^\uFEFF/, '')
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    if (lines.length === 0) return [];
+
+    const existingInv = new Set(data.transactions.map((t) => t.invoiceNo).filter(Boolean));
+    const seenInBatch = new Set();
+
+    // Format 1: MoF e-Invoice Platform M|... / D|... pipe format
+    if (lines.some((l) => l.startsWith('M|'))) {
+      const map = new Map();
+      for (const line of lines) {
+        const cols = line.split('|').map((c) => c.trim());
+        if (cols[0] === 'M' && cols.length >= 8) {
+          const status = cols[8] || '';
+          if (/作廢/.test(status)) continue;
+          const date = normalizeCsvDate(cols[3]);
+          const store = cols[5] || '';
+          const invNo = (cols[6] || '').toUpperCase();
+          const amount = Math.abs(Number(String(cols[7] || '0').replace(/[^\d.-]/g, '')));
+          if (!date || !amount) continue;
+          map.set(invNo || `row_${map.size}`, {
+            invoiceNo: invNo,
+            date,
+            amount,
+            store,
+            items: [],
+          });
+        } else if (cols[0] === 'D' && cols.length >= 4) {
+          const invNo = (cols[1] || '').toUpperCase();
+          const item = cols[3];
+          if (map.has(invNo) && item) {
+            map.get(invNo).items.push(item);
+          }
+        }
+      }
+      return [...map.values()].map((r) => {
+        const note = r.items.length > 0 ? `${r.store}：${r.items.slice(0, 2).join('、')}` : r.store || `雲端發票 ${r.invoiceNo}`;
+        const isDuplicate = Boolean(r.invoiceNo && (existingInv.has(r.invoiceNo) || seenInBatch.has(r.invoiceNo)));
+        if (r.invoiceNo) seenInBatch.add(r.invoiceNo);
+        return {
+          invoiceNo: r.invoiceNo,
+          date: r.date,
+          amount: r.amount,
+          note,
+          category: guessCategoryFromText(`${r.store} ${r.items.join(' ')}`),
+          isDuplicate,
+        };
+      });
+    }
+
+    // Format 2: Standard CSV (Invos 發票存摺 / MoF header CSV / 雲端發票 App)
+    let headerIdx = -1;
+    let headers = [];
+    for (let i = 0; i < Math.min(6, lines.length); i++) {
+      const cols = parseCsvLine(lines[i]);
+      const joined = cols.join(' ');
+      if (/日期|date/i.test(joined) && /金額|總計|amount|total/i.test(joined)) {
+        headerIdx = i;
+        headers = cols;
+        break;
+      }
+    }
+    if (headerIdx < 0) return [];
+
+    const findCol = (re) => headers.findIndex((h) => re.test(h));
+    const idxDate = findCol(/發票日期|消費日期|日期|時間|date/i);
+    const idxInv = findCol(/發票號碼|號碼|字軌|invoice/i);
+    const idxAmt = findCol(/總金額|消費金額|總計|金額|小計|amount|total/i);
+    const idxStore = findCol(/商店|商家|賣方名稱|賣方|店名|通路|store|merchant/i);
+    const idxItem = findCol(/品名|明細|商品|備註|note|item/i);
+    const idxStatus = findCol(/狀態|status/i);
+
+    const results = [];
+    for (let i = headerIdx + 1; i < lines.length; i++) {
+      const cols = parseCsvLine(lines[i]);
+      if (idxStatus >= 0 && /作廢/.test(cols[idxStatus] || '')) continue;
+      const date = normalizeCsvDate(cols[idxDate]);
+      const amount = Math.abs(Number(String(cols[idxAmt] || '0').replace(/[^\d.-]/g, '')));
+      if (!date || !amount) continue;
+      const invNo = idxInv >= 0 ? String(cols[idxInv] || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '') : '';
+      const store = idxStore >= 0 ? cols[idxStore] || '' : '';
+      const item = idxItem >= 0 ? cols[idxItem] || '' : '';
+      const note = [store, item].filter(Boolean).join('：') || (invNo ? `雲端發票 ${invNo}` : '載具發票');
+      const isDuplicate = Boolean(invNo && (existingInv.has(invNo) || seenInBatch.has(invNo)));
+      if (invNo) seenInBatch.add(invNo);
+      results.push({
+        invoiceNo: invNo,
+        date,
+        amount,
+        note,
+        category: guessCategoryFromText(`${store} ${item}`),
+        isDuplicate,
+      });
+    }
+    return results;
+  }
+
+  function showCsvPreview(rows) {
+    const box = $('csvPreviewBox');
+    pendingCsvRows = rows || [];
+    if (pendingCsvRows.length === 0) {
+      box.innerHTML = '<div class="parsed-invoice-dup">⚠️ 找不到可匯入的發票資料，請確認檔案為財政部大平台或發票 App（如發票存摺）匯出的 CSV 明細。</div>';
+      box.classList.remove('hidden');
+      return;
+    }
+
+    const fresh = pendingCsvRows.filter((r) => !r.isDuplicate);
+    const dupCount = pendingCsvRows.length - fresh.length;
+    const totalFreshAmt = fresh.reduce((s, r) => s + r.amount, 0);
+
+    box.innerHTML = `
+      <div class="parsed-invoice-head">
+        <span>✅ 解析出 ${pendingCsvRows.length} 筆發票（可入帳 ${fresh.length} 筆 · 重複略過 ${dupCount} 筆）</span>
+        <span class="text-expense">${formatMoney(totalFreshAmt)}</span>
+      </div>
+      <div class="csv-preview-list">
+        ${pendingCsvRows
+          .slice(0, 50)
+          .map((r) => {
+            const cat = CATEGORY_MAP[r.category] || CATEGORY_MAP.other_expense;
+            return `
+              <div class="csv-preview-row ${r.isDuplicate ? 'is-dup' : ''}">
+                <div>
+                  <strong>${escapeHtml(r.date)}</strong> · ${cat.icon} ${escapeHtml(r.note)}
+                  ${r.invoiceNo ? `<span class="inv-tag">${escapeHtml(r.invoiceNo)}</span>` : ''}
+                  ${r.isDuplicate ? '<span class="status-tag tag-warn">已存在</span>' : ''}
+                </div>
+                <strong class="text-expense">${formatMoney(r.amount)}</strong>
+              </div>
+            `;
+          })
+          .join('')}
+      </div>
+      <div class="parsed-invoice-actions">
+        <button type="button" id="confirmCsvImportBtn" class="btn btn-sm btn-primary" ${fresh.length === 0 ? 'disabled' : ''}>確認匯入 ${fresh.length} 筆新發票</button>
+      </div>
+    `;
+    box.classList.remove('hidden');
+
+    const btn = $('confirmCsvImportBtn');
+    if (btn && fresh.length > 0) {
+      btn.addEventListener('click', () => {
+        const targetAcc = $('csvImportAccount').value || data.accounts[0].id;
+        fresh.forEach((r) => {
+          data.transactions.push({
+            id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            type: 'expense',
+            amount: r.amount,
+            category: r.category,
+            accountId: targetAcc,
+            date: r.date,
+            note: r.note,
+            ...(r.invoiceNo ? { invoiceNo: r.invoiceNo } : {}),
+          });
+        });
+        saveData();
+        const latest = fresh.map((r) => r.date.slice(0, 7)).sort().pop();
+        if (latest) uiState.selectedMonth = latest;
+        uiState.allTime = false;
+        syncControls();
+        renderAll();
+        closeModal('scannerModal');
+        showToast(`🎉 已批次匯入 ${fresh.length} 筆載具發票（共 ${formatMoney(totalFreshAmt)}）`);
+      });
+    }
+  }
+
+  function switchInvoiceTab(tab) {
+    if (tab !== 'qr') stopCamera();
+    document.querySelectorAll('[data-inv-tab]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.invTab === tab);
+    });
+    $('invTabCarrier').classList.toggle('hidden', tab !== 'carrier');
+    $('invTabCsv').classList.toggle('hidden', tab !== 'csv');
+    $('invTabQr').classList.toggle('hidden', tab !== 'qr');
+  }
+
   // ================= Taiwan e-Invoice QR Code Parser =================
   function guessCategoryFromText(text) {
     const t = String(text || '');
@@ -1753,7 +2032,11 @@
     $('openOpeningBtn').addEventListener('click', openAccountsModal);
     $('quickTransferBtn').addEventListener('click', () => openTxModal(null, { title: '帳戶轉帳 / 領現 / 繳卡費', type: 'transfer' }));
     $('openScannerBtn').addEventListener('click', () => {
+      populateStaticFilters();
+      renderCarrierBarcode();
       $('parsedInvoiceCard').classList.add('hidden');
+      $('csvPreviewBox').classList.add('hidden');
+      switchInvoiceTab(data.carrierCode ? 'carrier' : 'csv');
       openModal('scannerModal');
     });
     $('openRecurringBtn').addEventListener('click', openRecurringModal);
@@ -2031,7 +2314,52 @@
       closeModal('txModal');
     });
 
-    // Scanner modal events
+    // Scanner, Carrier Barcode & Carrier CSV modal events
+    document.querySelectorAll('[data-inv-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => switchInvoiceTab(btn.dataset.invTab));
+    });
+
+    $('carrierForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const raw = $('carrierCodeInput').value.trim().toUpperCase();
+      if (raw && !/^\/[0-9A-Z.+\-]{7}$/.test(raw)) {
+        alert('手機條碼格式應為「/」開頭加上 7 碼大寫英數字或符號（共 8 碼，例如 /AB12345）。');
+        return;
+      }
+      data.carrierCode = raw;
+      saveData();
+      renderCarrierBarcode();
+      showToast(raw ? `已儲存載具條碼 ${raw}` : '已清除載具條碼');
+    });
+
+    $('carrierCsvInput').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      try {
+        const buf = await file.arrayBuffer();
+        let text = '';
+        try {
+          text = new TextDecoder('utf-8', { fatal: true }).decode(buf);
+        } catch (_) {
+          text = new TextDecoder('big5').decode(buf);
+        }
+        showCsvPreview(parseCarrierCsv(text));
+      } catch (err) {
+        showCsvPreview([]);
+      }
+    });
+
+    $('testCarrierCsvBtn').addEventListener('click', () => {
+      const sampleCsv = [
+        '發票日期,發票號碼,商店名稱,消費金額,明細備註,發票狀態',
+        '2026/12/26,CD88123456,統一超商 7-11,135,大杯美式咖啡與茶葉蛋,開立',
+        '2026/12/27,CD88123499,台灣高鐵,780,標準車廂車票,開立',
+        '2026/12/28,CD88123520,全聯福利中心,428,鮮奶、生鮮蔬果與日用品,開立',
+      ].join('\n');
+      showCsvPreview(parseCarrierCsv(sampleCsv));
+    });
+
     $('startCameraBtn').addEventListener('click', startCamera);
     $('stopCameraBtn').addEventListener('click', stopCamera);
     $('qrImageInput').addEventListener('change', (e) => {

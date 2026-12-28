@@ -1260,6 +1260,85 @@ button, input, select {
   background: var(--surface-alt);
 }
 
+/* Carrier Barcode & CSV Importer */
+.invoice-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  width: 100%;
+}
+
+.inv-tab-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.barcode-stage {
+  background: #ffffff;
+  color: #0f172a;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 20px 16px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.barcode-stage svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.barcode-code-text {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: #0f172a;
+}
+
+.barcode-empty {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  padding: 18px 8px;
+}
+
+.csv-preview {
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.csv-preview-list {
+  max-height: 220px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.csv-preview-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 0.82rem;
+}
+
+.csv-preview-row.is-dup {
+  opacity: 0.55;
+}
+
 /* Account & Recurring Manager rows */
 .mgr-row {
   display: flex;

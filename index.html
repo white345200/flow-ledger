@@ -54,9 +54,9 @@
           <span>🏦</span>
           <span>開帳設定</span>
         </button>
-        <button id="openScannerBtn" class="btn btn-ghost" title="掃描台灣電子發票 QR Code">
-          <span>📷</span>
-          <span>掃發票</span>
+        <button id="openScannerBtn" class="btn btn-ghost" title="手機載具條碼、載具 CSV 匯入與紙本發票掃描">
+          <span>🧾</span>
+          <span>載具 / 發票</span>
         </button>
         <button id="openRecurringBtn" class="btn btn-ghost" title="每月固定收支一鍵入帳">
           <span>🔄</span>
@@ -370,45 +370,86 @@
     </div>
   </div>
 
-  <!-- Modal: Invoice QR Scanner -->
+  <!-- Modal: Carrier Barcode, Carrier CSV Import & Invoice QR Scanner -->
   <div id="scannerModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="scannerModalTitle">
     <div class="modal-card modal-wide">
       <div class="modal-header">
-        <h3 id="scannerModalTitle">📷 掃描台灣電子發票 QR Code</h3>
+        <h3 id="scannerModalTitle">🧾 手機載具與電子發票中心</h3>
         <button class="icon-btn modal-close" data-close="scannerModal" aria-label="關閉">✕</button>
       </div>
       <div class="modal-body">
-        <p class="modal-hint">對準電子發票證明聯<strong>左側 QR Code</strong>，自動解析發票號碼、日期、金額與品項並推測分類。</p>
-
-        <div class="scanner-box">
-          <video id="qrVideo" playsinline autoplay muted class="hidden"></video>
-          <canvas id="qrCanvas" class="hidden"></canvas>
-          <div id="scannerPlaceholder" class="scanner-placeholder">
-            <div class="scanner-icon">📱</div>
-            <p id="scannerStatus">點擊下方開啟鏡頭，或上傳／拍攝發票照片</p>
-          </div>
-          <div id="scannerFrame" class="scanner-frame hidden"></div>
+        <div class="segmented invoice-tabs" role="tablist">
+          <button type="button" class="seg-btn active" data-inv-tab="carrier" role="tab">📱 我的載具條碼</button>
+          <button type="button" class="seg-btn" data-inv-tab="csv" role="tab">📥 匯入載具 CSV</button>
+          <button type="button" class="seg-btn" data-inv-tab="qr" role="tab">📷 掃描紙本發票</button>
         </div>
 
-        <div class="scanner-controls">
-          <button type="button" id="startCameraBtn" class="btn btn-primary">開啟鏡頭掃描</button>
-          <button type="button" id="stopCameraBtn" class="btn btn-ghost hidden">停止鏡頭</button>
-          <label class="btn btn-ghost file-label">
-            🖼️ 拍照 / 選發票圖片
-            <input type="file" id="qrImageInput" accept="image/*" capture="environment" hidden />
-          </label>
-          <button type="button" id="testInvoiceBtn" class="btn btn-ghost">🧪 測試範例發票</button>
+        <!-- Tab 1: My Carrier Barcode (Code 39) -->
+        <div id="invTabCarrier" class="inv-tab-pane">
+          <p class="modal-hint">輸入財政部手機條碼（<code>/</code> 開頭共 8 碼），自動產生標準 Code 39 條碼存在本機，結帳打開就能給店員刷。</p>
+          <form id="carrierForm" class="manual-qr-row">
+            <input type="text" id="carrierCodeInput" maxlength="8" placeholder="例如：/AB12345" style="text-transform:uppercase; font-family:monospace;" />
+            <button type="submit" class="btn btn-primary btn-sm">儲存條碼</button>
+          </form>
+          <div id="carrierBarcodeStage" class="barcode-stage"></div>
         </div>
 
-        <div id="parsedInvoiceCard" class="parsed-invoice hidden"></div>
-
-        <details class="manual-qr">
-          <summary>手動貼上發票 QR 內容（桌機或外接掃描器適用）</summary>
-          <div class="manual-qr-row">
-            <input type="text" id="manualQrInput" placeholder="貼上左側 QR Code 原始字串..." />
-            <button type="button" id="parseManualQrBtn" class="btn btn-sm btn-ghost">解析</button>
+        <!-- Tab 2: Import Carrier CSV (MoF / Invos / Generic) -->
+        <div id="invTabCsv" class="inv-tab-pane hidden">
+          <p class="modal-hint">支援<strong>財政部電子發票大平台 CSV</strong>（含 Big5 / UTF-8）及<strong>發票存摺等 App 匯出的發票明細 CSV</strong>，自動推測分類並依發票號碼防重複入帳。</p>
+          <div class="form-row-2">
+            <label class="field">
+              <span>匯入至預設帳戶</span>
+              <select id="csvImportAccount"></select>
+            </label>
+            <div class="field">
+              <span>選擇或測試 CSV 檔案</span>
+              <div class="scanner-controls">
+                <label class="btn btn-primary btn-sm file-label">
+                  📥 選擇載具 CSV
+                  <input type="file" id="carrierCsvInput" accept=".csv,.txt,text/csv" hidden />
+                </label>
+                <button type="button" id="testCarrierCsvBtn" class="btn btn-sm btn-ghost">🧪 測試範例 CSV</button>
+              </div>
+            </div>
           </div>
-        </details>
+          <div id="csvPreviewBox" class="csv-preview hidden"></div>
+        </div>
+
+        <!-- Tab 3: Paper Receipt QR Scanner -->
+        <div id="invTabQr" class="inv-tab-pane hidden">
+          <p class="modal-hint">對準電子發票證明聯<strong>左側 QR Code</strong>，自動解析發票號碼、日期、金額與品項並推測分類。</p>
+
+          <div class="scanner-box">
+            <video id="qrVideo" playsinline autoplay muted class="hidden"></video>
+            <canvas id="qrCanvas" class="hidden"></canvas>
+            <div id="scannerPlaceholder" class="scanner-placeholder">
+              <div class="scanner-icon">📱</div>
+              <p id="scannerStatus">點擊下方開啟鏡頭，或上傳／拍攝發票照片</p>
+            </div>
+            <div id="scannerFrame" class="scanner-frame hidden"></div>
+          </div>
+
+          <div class="scanner-controls">
+            <button type="button" id="startCameraBtn" class="btn btn-primary">開啟鏡頭掃描</button>
+            <button type="button" id="stopCameraBtn" class="btn btn-ghost hidden">停止鏡頭</button>
+            <label class="btn btn-ghost file-label">
+              🖼️ 拍照 / 選發票圖片
+              <input type="file" id="qrImageInput" accept="image/*" capture="environment" hidden />
+            </label>
+            <button type="button" id="testInvoiceBtn" class="btn btn-ghost">🧪 測試範例發票</button>
+          </div>
+
+          <div id="parsedInvoiceCard" class="parsed-invoice hidden"></div>
+
+          <details class="manual-qr">
+            <summary>手動貼上發票 QR 內容（桌機或外接掃描器適用）</summary>
+            <div class="manual-qr-row">
+              <input type="text" id="manualQrInput" placeholder="貼上左側 QR Code 原始字串..." />
+              <button type="button" id="parseManualQrBtn" class="btn btn-sm btn-ghost">解析</button>
+            </div>
+          </details>
+        </div>
       </div>
     </div>
   </div>

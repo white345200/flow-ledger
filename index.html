@@ -226,8 +226,64 @@
               <option value="amount_desc">金額：高到低</option>
               <option value="amount_asc">金額：低到高</option>
             </select>
+            <button type="button" id="toggleAdvFilterBtn" class="btn btn-sm btn-ghost">
+              <span>🎛️ 進階篩選</span>
+              <span id="advFilterCount" class="filter-count hidden">0</span>
+            </button>
           </div>
         </div>
+
+        <!-- Advanced Custom Filter Panel -->
+        <div id="advFilterPanel" class="adv-filter-panel hidden">
+          <div class="adv-filter-row">
+            <div class="adv-group">
+              <span class="adv-label">📅 自訂日期區間</span>
+              <div class="adv-inline">
+                <input type="date" id="filterDateFrom" aria-label="開始日期" />
+                <span class="adv-sep">至</span>
+                <input type="date" id="filterDateTo" aria-label="結束日期" />
+              </div>
+              <div class="adv-quick-dates">
+                <button type="button" class="mini-btn" data-range="7d">近 7 天</button>
+                <button type="button" class="mini-btn" data-range="30d">近 30 天</button>
+                <button type="button" class="mini-btn" data-range="3m">近 3 個月</button>
+                <button type="button" class="mini-btn" data-range="ytd">今年</button>
+                <button type="button" class="mini-btn" data-range="all">不限日期</button>
+              </div>
+            </div>
+
+            <div class="adv-group">
+              <span class="adv-label">💵 金額區間 (NT$)</span>
+              <div class="adv-inline">
+                <input type="number" id="filterMinAmount" min="0" step="1" placeholder="最低金額" />
+                <span class="adv-sep">～</span>
+                <input type="number" id="filterMaxAmount" min="0" step="1" placeholder="最高金額" />
+              </div>
+              <label class="adv-check">
+                <input type="checkbox" id="filterInvoiceOnly" />
+                <span>僅顯示含電子發票紀錄</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="adv-group">
+            <span class="adv-label">🏷️ 多選分類（可同時勾選多個分類）</span>
+            <div id="advCategoryChips" class="adv-chips"></div>
+          </div>
+
+          <div class="adv-group">
+            <span class="adv-label">🏦 多選帳戶（可同時勾選多個帳戶）</span>
+            <div id="advAccountChips" class="adv-chips"></div>
+          </div>
+
+          <div class="adv-footer">
+            <button type="button" id="resetFiltersBtn" class="btn btn-sm btn-ghost">重設全部篩選</button>
+            <button type="button" id="exportFilteredCsvBtn" class="btn btn-sm btn-primary">匯出查詢結果 CSV</button>
+          </div>
+        </div>
+
+        <!-- Active Filter Tags & Query Summary -->
+        <div id="activeFilterBar" class="active-filter-bar hidden"></div>
 
         <div class="table-wrap">
           <table class="tx-table">

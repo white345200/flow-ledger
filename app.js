@@ -138,10 +138,18 @@
     allTime: false,
     trendMode: 'monthly',
     quickInstant: true,
+    advOpen: false,
     search: '',
     filterType: 'all',
     filterCategory: 'all',
     filterAccount: 'all',
+    dateFrom: '',
+    dateTo: '',
+    minAmount: '',
+    maxAmount: '',
+    invoiceOnly: false,
+    selectedCategories: [],
+    selectedAccounts: [],
     sortBy: 'date_desc',
     modalTxType: 'expense',
     modalSelectedCategory: 'food',
@@ -909,22 +917,58 @@
       .join('');
   }
 
-  // Render Transactions Table
-  function renderTransactions() {
-    const tbody = $('txTableBody');
-    const emptyState = $('emptyState');
+  // Render Advanced Multi-Select Chips & Active Filter Bar
+  function renderAdvFilterChips() {
+    const allCats = [...CATEGORIES.expense, ...CATEGORIES.income, CATEGORY_MAP.transfer];
+    $('advCategoryChips').innerHTML = allCats
+      .map((c) => {
+        const sel = uiState.selectedCategories.includes(c.id);
+        return `<button type="button" class="adv-chip ${sel ? 'selected' : ''}" data-adv-cat="${escapeHtml(c.id)}">${c.icon} ${escapeHtml(c.name)}</button>`;
+      })
+      .join('');
+
+    $('advAccountChips').innerHTML = data.accounts
+      .map((a) => {
+        const sel = uiState.selectedAccounts.includes(a.id);
+        return `<button type="button" class="adv-chip ${sel ? 'selected' : ''}" data-adv-acc="${escapeHtml(a.id)}">${escapeHtml(a.icon)} ${escapeHtml(a.name)}</button>`;
+      })
+      .join('');
+  }
+
+  function getFilteredTransactions() {
     const accountMap = Object.fromEntries(data.accounts.map((a) => [a.id, a]));
+    const hasCustomDate = Boolean(uiState.dateFrom || uiState.dateTo);
+    let list = hasCustomDate ? [...data.transactions] : [...getPeriodTransactions()];
 
-    let list = [...getPeriodTransactions()];
-
+    if (uiState.dateFrom) {
+      list = list.filter((t) => t.date >= uiState.dateFrom);
+    }
+    if (uiState.dateTo) {
+      list = list.filter((t) => t.date <= uiState.dateTo);
+    }
     if (uiState.filterType !== 'all') {
       list = list.filter((t) => t.type === uiState.filterType);
     }
-    if (uiState.filterCategory !== 'all') {
+    if (uiState.selectedCategories.length > 0) {
+      list = list.filter((t) => uiState.selectedCategories.includes(t.category));
+    } else if (uiState.filterCategory !== 'all') {
       list = list.filter((t) => t.category === uiState.filterCategory);
     }
-    if (uiState.filterAccount !== 'all') {
+    if (uiState.selectedAccounts.length > 0) {
+      list = list.filter((t) => uiState.selectedAccounts.includes(t.accountId) || uiState.selectedAccounts.includes(t.toAccountId));
+    } else if (uiState.filterAccount !== 'all') {
       list = list.filter((t) => t.accountId === uiState.filterAccount || t.toAccountId === uiState.filterAccount);
+    }
+    if (uiState.minAmount !== '' && !Number.isNaN(Number(uiState.minAmount))) {
+      const minA = Number(uiState.minAmount);
+      list = list.filter((t) => Number(t.amount) >= minA);
+    }
+    if (uiState.maxAmount !== '' && !Number.isNaN(Number(uiState.maxAmount))) {
+      const maxA = Number(uiState.maxAmount);
+      list = list.filter((t) => Number(t.amount) <= maxA);
+    }
+    if (uiState.invoiceOnly) {
+      list = list.filter((t) => Boolean(t.invoiceNo));
     }
     if (uiState.search.trim()) {
       const q = uiState.search.trim().toLowerCase();
@@ -957,8 +1001,88 @@
       }
     });
 
+    return list;
+  }
+
+  function renderActiveFilterTags() {
+    const bar = $('activeFilterBar');
+    const countBadge = $('advFilterCount');
+    const tags = [];
+    const accMap = Object.fromEntries(data.accounts.map((a) => [a.id, a]));
+
+    if (uiState.dateFrom || uiState.dateTo) {
+      tags.push({ key: 'date', label: `日期：${uiState.dateFrom || '起初'} ～ ${uiState.dateTo || '至今'}` });
+    }
+    if (uiState.minAmount !== '' || uiState.maxAmount !== '') {
+      tags.push({ key: 'amount', label: `金額：${uiState.minAmount || '0'} ～ ${uiState.maxAmount || '不限'}` });
+    }
+    if (uiState.invoiceOnly) {
+      tags.push({ key: 'invoice', label: '僅含電子發票' });
+    }
+    if (uiState.selectedCategories.length > 0) {
+      const names = uiState.selectedCategories.map((id) => CATEGORY_MAP[id]?.name || id).join('、');
+      tags.push({ key: 'cats', label: `分類：${names}` });
+    }
+    if (uiState.selectedAccounts.length > 0) {
+      const names = uiState.selectedAccounts.map((id) => accMap[id]?.name || id).join('、');
+      tags.push({ key: 'accs', label: `帳戶：${names}` });
+    }
+
+    if (tags.length > 0) {
+      countBadge.textContent = String(tags.length);
+      countBadge.classList.remove('hidden');
+      bar.innerHTML =
+        tags
+          .map((t) => `<span class="active-tag">${escapeHtml(t.label)} <button type="button" data-clear-tag="${t.key}" aria-label="移除條件">✕</button></span>`)
+          .join('') +
+        `<button type="button" class="mini-btn" id="inlineResetFiltersBtn">重設篩選</button>`;
+      bar.classList.remove('hidden');
+    } else {
+      countBadge.classList.add('hidden');
+      bar.innerHTML = '';
+      bar.classList.add('hidden');
+    }
+  }
+
+  function resetAllFilters() {
+    uiState.search = '';
+    uiState.filterType = 'all';
+    uiState.filterCategory = 'all';
+    uiState.filterAccount = 'all';
+    uiState.dateFrom = '';
+    uiState.dateTo = '';
+    uiState.minAmount = '';
+    uiState.maxAmount = '';
+    uiState.invoiceOnly = false;
+    uiState.selectedCategories = [];
+    uiState.selectedAccounts = [];
+    $('searchInput').value = '';
+    $('filterType').value = 'all';
+    $('filterCategory').value = 'all';
+    $('filterAccount').value = 'all';
+    $('filterDateFrom').value = '';
+    $('filterDateTo').value = '';
+    $('filterMinAmount').value = '';
+    $('filterMaxAmount').value = '';
+    $('filterInvoiceOnly').checked = false;
+    renderAdvFilterChips();
+    renderTransactions();
+  }
+
+  // Render Transactions Table
+  function renderTransactions() {
+    const tbody = $('txTableBody');
+    const emptyState = $('emptyState');
+    const accountMap = Object.fromEntries(data.accounts.map((a) => [a.id, a]));
+    const list = getFilteredTransactions();
+
+    renderActiveFilterTags();
+
     const filteredStats = summarize(list);
-    $('txResultSummary').textContent = `顯示 ${list.length} 筆交易（收入 ${formatMoney(filteredStats.income)} · 支出 ${formatMoney(filteredStats.expense)}）`;
+    const expRows = list.filter((t) => t.type === 'expense');
+    const avgExp = expRows.length > 0 ? Math.round(filteredStats.expense / expRows.length) : 0;
+    const avgText = expRows.length > 0 ? ` · 平均每筆支出 ${formatMoney(avgExp)}` : '';
+    $('txResultSummary').textContent = `顯示 ${list.length} 筆交易（收入 ${formatMoney(filteredStats.income)} · 支出 ${formatMoney(filteredStats.expense)}${avgText}）`;
 
     if (list.length === 0) {
       tbody.innerHTML = '';
@@ -1019,6 +1143,7 @@
 
   function renderAll() {
     populateStaticFilters();
+    renderAdvFilterChips();
     renderKPIs();
     renderPresets();
     renderTrendChart();
@@ -1545,25 +1670,24 @@
     showToast('已匯出 JSON 完整備份');
   }
 
-  function exportCsv() {
+  function exportCsv(customList = null, prefix = 'flowledger-transactions') {
     const accountMap = Object.fromEntries(data.accounts.map((a) => [a.id, a.name]));
     const headers = ['日期', '類型', '分類', '轉出/帳戶', '轉入帳戶', '金額', '發票號碼', '備註'];
     const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const rows = [...data.transactions]
-      .sort((a, b) => b.date.localeCompare(a.date))
-      .map((t) => [
-        t.date,
-        t.type === 'income' ? '收入' : t.type === 'transfer' ? '轉帳' : '支出',
-        CATEGORY_MAP[t.category]?.name || t.category,
-        accountMap[t.accountId] || t.accountId,
-        t.toAccountId ? accountMap[t.toAccountId] || t.toAccountId : '',
-        t.type === 'expense' ? -t.amount : t.amount,
-        t.invoiceNo || '',
-        t.note || '',
-      ]);
+    const source = Array.isArray(customList) ? customList : [...data.transactions].sort((a, b) => b.date.localeCompare(a.date));
+    const rows = source.map((t) => [
+      t.date,
+      t.type === 'income' ? '收入' : t.type === 'transfer' ? '轉帳' : '支出',
+      CATEGORY_MAP[t.category]?.name || t.category,
+      accountMap[t.accountId] || t.accountId,
+      t.toAccountId ? accountMap[t.toAccountId] || t.toAccountId : '',
+      t.type === 'expense' ? -t.amount : t.amount,
+      t.invoiceNo || '',
+      t.note || '',
+    ]);
     const csv = '\uFEFF' + [headers, ...rows].map((r) => r.map(esc).join(',')).join('\r\n');
-    downloadFile(csv, `flowledger-transactions-${getTodayStr()}.csv`, 'text/csv;charset=utf-8');
-    showToast('已匯出 CSV 報表');
+    downloadFile(csv, `${prefix}-${getTodayStr()}.csv`, 'text/csv;charset=utf-8');
+    showToast(`已匯出 ${source.length} 筆 CSV 報表`);
   }
 
   function handleImportJson(file) {
@@ -1719,9 +1843,115 @@
     // Filters
     $('searchInput').addEventListener('input', (e) => { uiState.search = e.target.value; renderTransactions(); });
     $('filterType').addEventListener('change', (e) => { uiState.filterType = e.target.value; renderTransactions(); });
-    $('filterCategory').addEventListener('change', (e) => { uiState.filterCategory = e.target.value; renderTransactions(); });
-    $('filterAccount').addEventListener('change', (e) => { uiState.filterAccount = e.target.value; renderTransactions(); });
+    $('filterCategory').addEventListener('change', (e) => {
+      uiState.filterCategory = e.target.value;
+      uiState.selectedCategories = [];
+      renderAdvFilterChips();
+      renderTransactions();
+    });
+    $('filterAccount').addEventListener('change', (e) => {
+      uiState.filterAccount = e.target.value;
+      uiState.selectedAccounts = [];
+      renderAdvFilterChips();
+      renderTransactions();
+    });
     $('sortBy').addEventListener('change', (e) => { uiState.sortBy = e.target.value; renderTransactions(); });
+
+    // Advanced custom filters
+    $('toggleAdvFilterBtn').addEventListener('click', () => {
+      uiState.advOpen = !uiState.advOpen;
+      $('advFilterPanel').classList.toggle('hidden', !uiState.advOpen);
+    });
+    $('filterDateFrom').addEventListener('change', (e) => { uiState.dateFrom = e.target.value; renderTransactions(); });
+    $('filterDateTo').addEventListener('change', (e) => { uiState.dateTo = e.target.value; renderTransactions(); });
+    $('filterMinAmount').addEventListener('input', (e) => { uiState.minAmount = e.target.value; renderTransactions(); });
+    $('filterMaxAmount').addEventListener('input', (e) => { uiState.maxAmount = e.target.value; renderTransactions(); });
+    $('filterInvoiceOnly').addEventListener('change', (e) => { uiState.invoiceOnly = e.target.checked; renderTransactions(); });
+
+    document.querySelectorAll('[data-range]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const range = btn.dataset.range;
+        const today = new Date();
+        const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        if (range === 'all') {
+          uiState.dateFrom = '';
+          uiState.dateTo = '';
+          uiState.allTime = true;
+          syncControls();
+        } else {
+          const from = new Date(today);
+          if (range === '7d') from.setDate(today.getDate() - 6);
+          else if (range === '30d') from.setDate(today.getDate() - 29);
+          else if (range === '3m') from.setMonth(today.getMonth() - 3);
+          else if (range === 'ytd') { from.setMonth(0); from.setDate(1); }
+          uiState.dateFrom = fmt(from);
+          uiState.dateTo = fmt(today);
+        }
+        $('filterDateFrom').value = uiState.dateFrom;
+        $('filterDateTo').value = uiState.dateTo;
+        renderTransactions();
+      });
+    });
+
+    $('advCategoryChips').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-adv-cat]');
+      if (!btn) return;
+      const id = btn.dataset.advCat;
+      if (uiState.selectedCategories.includes(id)) {
+        uiState.selectedCategories = uiState.selectedCategories.filter((c) => c !== id);
+      } else {
+        uiState.selectedCategories.push(id);
+      }
+      uiState.filterCategory = 'all';
+      $('filterCategory').value = 'all';
+      renderAdvFilterChips();
+      renderTransactions();
+    });
+
+    $('advAccountChips').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-adv-acc]');
+      if (!btn) return;
+      const id = btn.dataset.advAcc;
+      if (uiState.selectedAccounts.includes(id)) {
+        uiState.selectedAccounts = uiState.selectedAccounts.filter((a) => a !== id);
+      } else {
+        uiState.selectedAccounts.push(id);
+      }
+      uiState.filterAccount = 'all';
+      $('filterAccount').value = 'all';
+      renderAdvFilterChips();
+      renderTransactions();
+    });
+
+    $('activeFilterBar').addEventListener('click', (e) => {
+      if (e.target.id === 'inlineResetFiltersBtn') {
+        resetAllFilters();
+        return;
+      }
+      const btn = e.target.closest('[data-clear-tag]');
+      if (!btn) return;
+      const key = btn.dataset.clearTag;
+      if (key === 'date') { uiState.dateFrom = ''; uiState.dateTo = ''; $('filterDateFrom').value = ''; $('filterDateTo').value = ''; }
+      else if (key === 'amount') { uiState.minAmount = ''; uiState.maxAmount = ''; $('filterMinAmount').value = ''; $('filterMaxAmount').value = ''; }
+      else if (key === 'invoice') { uiState.invoiceOnly = false; $('filterInvoiceOnly').checked = false; }
+      else if (key === 'cats') { uiState.selectedCategories = []; renderAdvFilterChips(); }
+      else if (key === 'accs') { uiState.selectedAccounts = []; renderAdvFilterChips(); }
+      renderTransactions();
+    });
+
+    $('resetFiltersBtn').addEventListener('click', () => {
+      resetAllFilters();
+      showToast('已重設全部篩選條件');
+    });
+
+    $('exportFilteredCsvBtn').addEventListener('click', () => {
+      const list = getFilteredTransactions();
+      if (list.length === 0) {
+        showToast('目前篩選條件下沒有可匯出的資料');
+        return;
+      }
+      exportCsv(list, 'flowledger-filtered');
+    });
 
     // Table actions
     $('txTableBody').addEventListener('click', (e) => {
@@ -2007,7 +2237,7 @@
 
     // Data management
     $('exportJsonBtn').addEventListener('click', exportJson);
-    $('exportCsvBtn').addEventListener('click', exportCsv);
+    $('exportCsvBtn').addEventListener('click', () => exportCsv());
     $('importJsonInput').addEventListener('change', (e) => {
       handleImportJson(e.target.files[0]);
       e.target.value = '';

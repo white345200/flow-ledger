@@ -163,11 +163,13 @@
     modalSelectedCategory: 'food',
   };
 
-  // Camera scanner & carrier state
+  // Camera scanner, carrier & mobile back-navigation stack state
   let cameraStream = null;
   let scanRafId = null;
   let lastParsedInvoice = null;
   let pendingCsvRows = [];
+  let navStack = [];
+  let isHandlingPopstate = false;
 
   const CODE39_MAP = {
     '0': 'nnnwwnwnn', '1': 'wnnwnnnnw', '2': 'nnwwnnnnw', '3': 'wnwwnnnnn', '4': 'nnnwwnnnw',
@@ -1300,14 +1302,45 @@
     renderTransactions();
   }
 
-  // Modal helpers
-  function openModal(id) {
-    $(id).classList.remove('hidden');
+  // Modal & Mobile Back-Button Navigation helpers
+  function pushNavLayer(layer) {
+    navStack.push(layer);
+    try {
+      history.pushState({ flowledgerLayer: layer, depth: navStack.length }, '');
+    } catch (_) {
+      // ignore if history API restricted on file://
+    }
   }
 
-  function closeModal(id) {
+  function popNavLayerSilently(matchFn) {
+    const idx = navStack.findIndex(matchFn);
+    if (idx < 0) return;
+    navStack.splice(idx, 1);
+    if (!isHandlingPopstate) {
+      try {
+        isHandlingPopstate = true;
+        history.back();
+      } catch (_) {
+        isHandlingPopstate = false;
+      }
+    }
+  }
+
+  function openModal(id) {
+    const el = $(id);
+    if (!el || !el.classList.contains('hidden')) return;
+    el.classList.remove('hidden');
+    pushNavLayer({ type: 'modal', id });
+  }
+
+  function closeModal(id, fromPopstate = false) {
+    const el = $(id);
+    if (!el || el.classList.contains('hidden')) return;
     if (id === 'scannerModal') stopCamera();
-    $(id).classList.add('hidden');
+    el.classList.add('hidden');
+    if (!fromPopstate) {
+      popNavLayerSilently((l) => l.type === 'modal' && l.id === id);
+    }
   }
 
   function updateInstallmentVisibility() {
@@ -1802,7 +1835,8 @@
     $('invoiceEditFillBtn').addEventListener('click', () => {
       if (!lastParsedInvoice) return;
       const p = lastParsedInvoice;
-      closeModal('scannerModal');
+      closeModal('scannerModal', true);
+      navStack = navStack.filter((l) => !(l.type === 'modal' && l.id === 'scannerModal'));
       openTxModal(null, {
         title: '電子發票入帳確認',
         type: 'expense',
@@ -2340,7 +2374,8 @@
     $('openOpeningBtn').addEventListener('click', openAccountsModal);
     $('openCategoriesBtn').addEventListener('click', openCategoriesModal);
     $('openCategoriesFromDataBtn').addEventListener('click', () => {
-      closeModal('dataModal');
+      closeModal('dataModal', true);
+      navStack = navStack.filter((l) => !(l.type === 'modal' && l.id === 'dataModal'));
       openCategoriesModal();
     });
     $('quickTransferBtn').addEventListener('click', () => openTxModal(null, { title: '帳戶轉帳 / 領現 / 繳卡費', type: 'transfer' }));
@@ -2468,6 +2503,11 @@
     $('toggleAdvFilterBtn').addEventListener('click', () => {
       uiState.advOpen = !uiState.advOpen;
       $('advFilterPanel').classList.toggle('hidden', !uiState.advOpen);
+      if (uiState.advOpen) {
+        pushNavLayer({ type: 'advFilter' });
+      } else {
+        popNavLayerSilently((l) => l.type === 'advFilter');
+      }
     });
     $('filterDateFrom').addEventListener('change', (e) => { uiState.dateFrom = e.target.value; renderTransactions(); });
     $('filterDateTo').addEventListener('change', (e) => { uiState.dateTo = e.target.value; renderTransactions(); });
@@ -3049,6 +3089,23 @@
       if (!e.target.closest('.chart-stage') && !e.target.closest('.donut-stage')) {
         hideTooltip();
       }
+    });
+
+    // Mobile hardware/gesture Back button support
+    window.addEventListener('popstate', () => {
+      if (isHandlingPopstate) {
+        isHandlingPopstate = false;
+        return;
+      }
+      if (navStack.length === 0) return;
+      const top = navStack.pop();
+      if (top.type === 'modal') {
+        closeModal(top.id, true);
+      } else if (top.type === 'advFilter') {
+        uiState.advOpen = false;
+        $('advFilterPanel').classList.add('hidden');
+      }
+      hideTooltip();
     });
   }
 

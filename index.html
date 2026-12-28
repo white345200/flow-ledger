@@ -9,7 +9,16 @@
   <meta name="apple-mobile-web-app-title" content="FlowLedger" />
   <meta name="theme-color" content="#4f46e5" />
   <title>FlowLedger — 視覺化個人記帳系統</title>
+  <script>
+    if (/^https?:/.test(location.protocol)) {
+      document.write('<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">');
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+      }
+    }
+  </script>
   <link rel="stylesheet" href="styles.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -41,9 +50,17 @@
       </div>
 
       <div class="topbar-actions">
+        <button id="openScannerBtn" class="btn btn-ghost" title="掃描台灣電子發票 QR Code">
+          <span>📷</span>
+          <span>掃發票</span>
+        </button>
+        <button id="openRecurringBtn" class="btn btn-ghost" title="每月固定收支一鍵入帳">
+          <span>🔄</span>
+          <span class="hide-xs">週期帳單</span>
+        </button>
         <button id="dataModalBtn" class="btn btn-ghost" title="資料備份與匯入">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          <span>資料管理</span>
+          <span class="hide-xs">資料</span>
         </button>
         <button id="themeToggleBtn" class="icon-btn" title="切換深淺色主題" aria-label="切換深淺色主題">
           <span id="themeIcon">🌙</span>
@@ -87,12 +104,27 @@
 
         <article class="card kpi-card kpi-assets">
           <div class="kpi-head">
-            <span class="kpi-label">總資產淨值</span>
+            <span class="kpi-label">淨資產總值</span>
             <span class="kpi-badge badge-neutral" id="kpiTxCount">0 筆紀錄</span>
           </div>
           <div class="kpi-value" id="kpiAssetsValue">NT$ 0</div>
-          <div class="kpi-foot">所有帳戶即時總餘額</div>
+          <div class="kpi-foot" id="kpiAssetsFoot">資產總計 · 待繳卡費</div>
         </article>
+      </section>
+
+      <!-- Quick Presets Bar -->
+      <section class="card quick-bar-card" aria-label="一鍵快選記帳">
+        <div class="quick-bar-head">
+          <div class="quick-bar-title">
+            <span>⚡ 一鍵快選記帳</span>
+            <button id="quickModeToggle" class="chip-btn active" title="切換點選快選時直接入帳或開啟表單微調">點即入帳</button>
+          </div>
+          <div class="quick-bar-actions">
+            <button id="quickTransferBtn" class="btn btn-sm btn-ghost">🔁 快速轉帳</button>
+            <button id="managePresetsBtn" class="btn btn-sm btn-ghost">管理快選</button>
+          </div>
+        </div>
+        <div id="presetList" class="preset-list"></div>
       </section>
 
       <!-- Charts Row -->
@@ -151,31 +183,32 @@
         <article class="card">
           <div class="card-header">
             <div>
-              <h2 class="card-title">帳戶餘額總覽</h2>
-              <p class="card-desc">依初始餘額與所有交易即時計算</p>
+              <h2 class="card-title">多帳本與帳戶總覽</h2>
+              <p class="card-desc">區分現金、銀行、行動支付與信用卡待繳金額</p>
             </div>
-            <button id="editAccountsBtn" class="btn btn-sm btn-ghost">調整初始餘額</button>
+            <button id="editAccountsBtn" class="btn btn-sm btn-ghost">開帳 / 管理帳戶</button>
           </div>
           <div class="account-list" id="accountList"></div>
         </article>
       </section>
 
       <!-- Transactions List -->
-      <section class="card transactions-card">
+      <section class="card transactions-card" id="transactionsSection">
         <div class="card-header tx-header">
           <div>
-            <h2 class="card-title">交易明細紀錄</h2>
+            <h2 class="card-title">交易明細與帳本流水帳</h2>
             <p class="card-desc" id="txResultSummary">顯示 0 筆交易</p>
           </div>
           <div class="filter-bar">
             <div class="search-box">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-              <input type="search" id="searchInput" placeholder="搜尋備註或分類..." />
+              <input type="search" id="searchInput" placeholder="搜尋備註、分類或發票..." />
             </div>
             <select id="filterType" aria-label="篩選收支類型">
               <option value="all">全部類型</option>
               <option value="expense">僅看支出</option>
               <option value="income">僅看收入</option>
+              <option value="transfer">僅看轉帳</option>
             </select>
             <select id="filterCategory" aria-label="篩選分類">
               <option value="all">全部分類</option>
@@ -210,7 +243,7 @@
         <div id="emptyState" class="empty-state hidden">
           <div class="empty-icon">🧾</div>
           <h3>目前沒有符合條件的交易紀錄</h3>
-          <p>點擊右上角「新增記帳」開始記錄，或調整上方篩選條件。</p>
+          <p>點擊右上角「新增記帳」或使用「一鍵快選」開始記錄。</p>
         </div>
       </section>
     </main>
@@ -228,10 +261,14 @@
       </div>
       <form id="txForm" class="modal-body">
         <input type="hidden" id="txId" />
-        <div class="type-toggle" role="radiogroup" aria-label="交易類型">
+        <input type="hidden" id="txInvoiceNo" />
+        <div class="type-toggle type-toggle-3" role="radiogroup" aria-label="交易類型">
           <button type="button" class="type-btn active expense" data-type="expense">💸 支出</button>
           <button type="button" class="type-btn income" data-type="income">💰 收入</button>
+          <button type="button" class="type-btn transfer" data-type="transfer">🔁 轉帳</button>
         </div>
+
+        <div id="txInvoiceBanner" class="invoice-banner hidden"></div>
 
         <div class="form-row-2">
           <label class="field">
@@ -244,7 +281,7 @@
           </label>
         </div>
 
-        <div class="field">
+        <div class="field" id="txCategoryGroup">
           <span>分類</span>
           <div id="categoryPicker" class="category-grid"></div>
           <input type="hidden" id="txCategory" required />
@@ -252,12 +289,16 @@
 
         <div class="form-row-2">
           <label class="field">
-            <span>帳戶</span>
+            <span id="txAccountLabel">帳戶</span>
             <select id="txAccount" required></select>
           </label>
-          <label class="field">
+          <label class="field hidden" id="txToAccountGroup">
+            <span>轉入帳戶</span>
+            <select id="txToAccount"></select>
+          </label>
+          <label class="field" id="txNoteGroup">
             <span>備註</span>
-            <input type="text" id="txNote" maxlength="60" placeholder="例如：午餐、通勤、薪資..." />
+            <input type="text" id="txNote" maxlength="80" placeholder="例如：午餐、ATM領現、繳卡費..." />
           </label>
         </div>
 
@@ -266,6 +307,49 @@
           <button type="submit" class="btn btn-primary" id="txSubmitBtn">儲存紀錄</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Modal: Invoice QR Scanner -->
+  <div id="scannerModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="scannerModalTitle">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h3 id="scannerModalTitle">📷 掃描台灣電子發票 QR Code</h3>
+        <button class="icon-btn modal-close" data-close="scannerModal" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-hint">對準電子發票證明聯<strong>左側 QR Code</strong>，自動解析發票號碼、日期、金額與品項並推測分類。</p>
+
+        <div class="scanner-box">
+          <video id="qrVideo" playsinline autoplay muted class="hidden"></video>
+          <canvas id="qrCanvas" class="hidden"></canvas>
+          <div id="scannerPlaceholder" class="scanner-placeholder">
+            <div class="scanner-icon">📱</div>
+            <p id="scannerStatus">點擊下方開啟鏡頭，或上傳／拍攝發票照片</p>
+          </div>
+          <div id="scannerFrame" class="scanner-frame hidden"></div>
+        </div>
+
+        <div class="scanner-controls">
+          <button type="button" id="startCameraBtn" class="btn btn-primary">開啟鏡頭掃描</button>
+          <button type="button" id="stopCameraBtn" class="btn btn-ghost hidden">停止鏡頭</button>
+          <label class="btn btn-ghost file-label">
+            🖼️ 拍照 / 選發票圖片
+            <input type="file" id="qrImageInput" accept="image/*" capture="environment" hidden />
+          </label>
+          <button type="button" id="testInvoiceBtn" class="btn btn-ghost">🧪 測試範例發票</button>
+        </div>
+
+        <div id="parsedInvoiceCard" class="parsed-invoice hidden"></div>
+
+        <details class="manual-qr">
+          <summary>手動貼上發票 QR 內容（桌機或外接掃描器適用）</summary>
+          <div class="manual-qr-row">
+            <input type="text" id="manualQrInput" placeholder="貼上左側 QR Code 原始字串..." />
+            <button type="button" id="parseManualQrBtn" class="btn btn-sm btn-ghost">解析</button>
+          </div>
+        </details>
+      </div>
     </div>
   </div>
 
@@ -286,21 +370,149 @@
     </div>
   </div>
 
-  <!-- Modal: Edit Accounts -->
+  <!-- Modal: Opening Balance & Accounts Manager -->
   <div id="accountsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="accountsModalTitle">
-    <div class="modal-card">
+    <div class="modal-card modal-wide">
       <div class="modal-header">
-        <h3 id="accountsModalTitle">調整帳戶初始餘額</h3>
+        <h3 id="accountsModalTitle">開帳設定與多帳戶管理</h3>
         <button class="icon-btn modal-close" data-close="accountsModal" aria-label="關閉">✕</button>
       </div>
-      <form id="accountsForm" class="modal-body">
-        <p class="modal-hint">設定各帳戶在開始記帳前的起始餘額，系統會自動加上後續所有收支紀錄。</p>
-        <div id="accountFields" class="stack-fields"></div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-ghost" data-close="accountsModal">取消</button>
-          <button type="submit" class="btn btn-primary">儲存餘額</button>
+      <div class="modal-body">
+        <p class="modal-hint">調整各帳戶開帳初始餘額（信用卡請填「開帳前既有未繳金額」，通常為 0），或新增銀行／信用卡帳本。</p>
+        <form id="accountsForm" class="stack-fields">
+          <div id="accountFields" class="stack-fields"></div>
+          <div class="modal-footer">
+            <button type="submit" class="btn btn-primary">儲存所有帳戶設定</button>
+          </div>
+        </form>
+
+        <hr class="divider" />
+        <form id="addAccountForm" class="add-subform">
+          <h4>＋ 新增帳戶 / 帳本</h4>
+          <div class="form-row-2">
+            <label class="field">
+              <span>帳戶名稱</span>
+              <input type="text" id="newAccName" placeholder="例：台新銀行、國泰CUBE卡" required maxlength="24" />
+            </label>
+            <label class="field">
+              <span>帳戶類型</span>
+              <select id="newAccKind">
+                <option value="bank">🏦 銀行帳本</option>
+                <option value="cash">💵 現金錢包</option>
+                <option value="epay">📱 行動支付 / 票證</option>
+                <option value="card">💳 信用卡</option>
+              </select>
+            </label>
+          </div>
+          <div class="form-row-2">
+            <label class="field">
+              <span id="newAccInitLabel">開帳初始餘額 (NT$)</span>
+              <input type="number" id="newAccInit" value="0" step="1" />
+            </label>
+            <label class="field hidden" id="newAccBillingGroup">
+              <span>每月結帳日 (1~28)</span>
+              <input type="number" id="newAccBilling" min="1" max="28" value="15" />
+            </label>
+          </div>
+          <button type="submit" class="btn btn-ghost">新增此帳戶</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Manage Quick Presets -->
+  <div id="presetsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="presetsModalTitle">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h3 id="presetsModalTitle">⚡ 管理一鍵快選項目</h3>
+        <button class="icon-btn modal-close" data-close="presetsModal" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="presetManagerList" class="stack-fields"></div>
+        <hr class="divider" />
+        <form id="addPresetForm" class="add-subform">
+          <h4>＋ 新增快選按鈕</h4>
+          <div class="form-row-3">
+            <label class="field">
+              <span>圖示</span>
+              <input type="text" id="newPresetIcon" value="🧋" maxlength="4" required />
+            </label>
+            <label class="field">
+              <span>名稱</span>
+              <input type="text" id="newPresetLabel" placeholder="例：手搖飲" maxlength="16" required />
+            </label>
+            <label class="field">
+              <span>預設金額</span>
+              <input type="number" id="newPresetAmount" min="1" step="1" placeholder="65" required />
+            </label>
+          </div>
+          <div class="form-row-2">
+            <label class="field">
+              <span>分類</span>
+              <select id="newPresetCategory"></select>
+            </label>
+            <label class="field">
+              <span>預設帳戶</span>
+              <select id="newPresetAccount"></select>
+            </label>
+          </div>
+          <button type="submit" class="btn btn-primary">新增快選</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Recurring Bills -->
+  <div id="recurringModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="recurringModalTitle">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h3 id="recurringModalTitle">🔄 每月週期性固定收支</h3>
+        <button class="icon-btn modal-close" data-close="recurringModal" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="recurring-top">
+          <p class="modal-hint" id="recurringMonthHint">管理每月固定薪資、房租與訂閱費</p>
+          <button type="button" id="applyAllRecurringBtn" class="btn btn-sm btn-primary">本月待入帳全部入帳</button>
         </div>
-      </form>
+        <div id="recurringList" class="stack-fields"></div>
+
+        <hr class="divider" />
+        <form id="addRecurringForm" class="add-subform">
+          <h4>＋ 新增固定週期項目</h4>
+          <div class="form-row-2">
+            <label class="field">
+              <span>項目名稱</span>
+              <input type="text" id="newRecName" placeholder="例：電信費、房租" required maxlength="24" />
+            </label>
+            <label class="field">
+              <span>類型</span>
+              <select id="newRecType">
+                <option value="expense">💸 支出</option>
+                <option value="income">💰 收入</option>
+              </select>
+            </label>
+          </div>
+          <div class="form-row-3">
+            <label class="field">
+              <span>金額 (NT$)</span>
+              <input type="number" id="newRecAmount" min="1" step="1" required />
+            </label>
+            <label class="field">
+              <span>每月幾號</span>
+              <input type="number" id="newRecDay" min="1" max="28" value="5" required />
+            </label>
+            <label class="field">
+              <span>帳戶</span>
+              <select id="newRecAccount"></select>
+            </label>
+          </div>
+          <label class="field">
+            <span>分類</span>
+            <select id="newRecCategory"></select>
+          </label>
+          <button type="submit" class="btn btn-ghost">新增週期項目</button>
+        </form>
+      </div>
     </div>
   </div>
 
@@ -315,7 +527,7 @@
         <div class="data-action-item">
           <div>
             <h4>匯出 JSON 完整備份</h4>
-            <p>包含帳戶、預算與全部交易紀錄，可隨時還原。</p>
+            <p>包含帳戶、預算、快選、週期帳單與全部交易。</p>
           </div>
           <button id="exportJsonBtn" class="btn btn-ghost">匯出 JSON</button>
         </div>
@@ -339,14 +551,14 @@
         <div class="data-action-item">
           <div>
             <h4>重置為範例資料</h4>
-            <p>恢復預設的 6 個月示範記帳資料以便預覽圖表。</p>
+            <p>恢復預設的 6 個月示範資料（含信用卡與轉帳）。</p>
           </div>
           <button id="resetSampleBtn" class="btn btn-ghost">載入範例</button>
         </div>
         <div class="data-action-item danger-zone">
           <div>
             <h4>清空全部交易紀錄</h4>
-            <p>清除所有收支紀錄（保留帳戶與預算設定）。</p>
+            <p>清除所有收支紀錄（保留帳戶、預算與快選設定）。</p>
           </div>
           <button id="clearDataBtn" class="btn btn-danger">清空紀錄</button>
         </div>

@@ -1,10 +1,11 @@
 {
-  "version": "1.0",
+  "version": "2.0",
   "currency": "NT$",
   "accounts": [
     {
       "id": "cash",
       "name": "現金錢包",
+      "kind": "cash",
       "icon": "💵",
       "initialBalance": 4500,
       "color": "#10b981"
@@ -12,15 +13,26 @@
     {
       "id": "bank",
       "name": "銀行活存",
+      "kind": "bank",
       "icon": "🏦",
       "initialBalance": 65000,
       "color": "#3b82f6"
     },
     {
       "id": "epay",
-      "name": "行動支付 / 信用卡",
+      "name": "行動支付 / 悠遊卡",
+      "kind": "epay",
+      "icon": "📱",
+      "initialBalance": 3000,
+      "color": "#06b6d4"
+    },
+    {
+      "id": "card",
+      "name": "主力信用卡",
+      "kind": "card",
       "icon": "💳",
       "initialBalance": 0,
+      "billingDay": 15,
       "color": "#8b5cf6"
     }
   ],
@@ -34,57 +46,77 @@
     "education": 2500,
     "other_expense": 2000
   },
+  "presets": [
+    { "id": "pre_coffee", "label": "精品咖啡", "icon": "☕", "type": "expense", "amount": 85, "category": "food", "accountId": "epay", "note": "日常咖啡" },
+    { "id": "pre_lunch", "label": "上班午餐", "icon": "🍱", "type": "expense", "amount": 120, "category": "food", "accountId": "cash", "note": "午餐便當" },
+    { "id": "pre_mrt", "label": "捷運通勤", "icon": "🚇", "type": "expense", "amount": 40, "category": "transport", "accountId": "epay", "note": "捷運交通費" },
+    { "id": "pre_cvs", "label": "超商採買", "icon": "🏪", "type": "expense", "amount": 100, "category": "food", "accountId": "epay", "note": "超商飲料零食" },
+    { "id": "pre_gas", "label": "機車加油", "icon": "⛽", "type": "expense", "amount": 150, "category": "transport", "accountId": "card", "note": "加油站加油" }
+  ],
+  "recurring": [
+    { "id": "rec_salary", "name": "每月薪資", "type": "income", "amount": 46500, "category": "salary", "accountId": "bank", "day": 5, "note": "月薪入帳" },
+    { "id": "rec_rent", "name": "每月房租", "type": "expense", "amount": 12000, "category": "housing", "accountId": "bank", "day": 6, "note": "當月房租" },
+    { "id": "rec_tpass", "name": "TPASS 通勤月票", "type": "expense", "amount": 1200, "category": "transport", "accountId": "card", "day": 2, "note": "TPASS 通勤月票" },
+    { "id": "rec_sub", "name": "串流與雲端訂閱", "type": "expense", "amount": 390, "category": "entertainment", "accountId": "card", "day": 20, "note": "串流與雲端月費" }
+  ],
   "transactions": [
     { "id": "tx_202607_01", "type": "income", "amount": 45000, "category": "salary", "accountId": "bank", "date": "2026-07-05", "note": "七月份薪資" },
     { "id": "tx_202607_02", "type": "expense", "amount": 12000, "category": "housing", "accountId": "bank", "date": "2026-07-06", "note": "房租與管理費" },
     { "id": "tx_202607_03", "type": "expense", "amount": 8600, "category": "food", "accountId": "cash", "date": "2026-07-18", "note": "七月日常餐飲與聚餐" },
     { "id": "tx_202607_04", "type": "expense", "amount": 2100, "category": "transport", "accountId": "epay", "date": "2026-07-20", "note": "通勤月票與計程車" },
-    { "id": "tx_202607_05", "type": "expense", "amount": 4200, "category": "shopping", "accountId": "epay", "date": "2026-07-25", "note": "夏季服飾與日用品" },
+    { "id": "tx_202607_05", "type": "expense", "amount": 4200, "category": "shopping", "accountId": "card", "date": "2026-07-25", "note": "夏季服飾與日用品" },
+    { "id": "tx_202607_06", "type": "transfer", "amount": 4200, "category": "transfer", "accountId": "bank", "toAccountId": "card", "date": "2026-07-30", "note": "繳七月信用卡費" },
 
     { "id": "tx_202608_01", "type": "income", "amount": 45000, "category": "salary", "accountId": "bank", "date": "2026-08-05", "note": "八月份薪資" },
     { "id": "tx_202608_02", "type": "income", "amount": 3200, "category": "investment", "accountId": "bank", "date": "2026-08-15", "note": "ETF 現金股利" },
     { "id": "tx_202608_03", "type": "expense", "amount": 12000, "category": "housing", "accountId": "bank", "date": "2026-08-06", "note": "房租與管理費" },
     { "id": "tx_202608_04", "type": "expense", "amount": 9200, "category": "food", "accountId": "cash", "date": "2026-08-19", "note": "八月日常飲食與父親節聚餐" },
-    { "id": "tx_202608_05", "type": "expense", "amount": 3100, "category": "entertainment", "accountId": "epay", "date": "2026-08-22", "note": "電影、展覽與串流訂閱" },
+    { "id": "tx_202608_05", "type": "expense", "amount": 3100, "category": "entertainment", "accountId": "card", "date": "2026-08-22", "note": "電影、展覽與串流訂閱" },
     { "id": "tx_202608_06", "type": "expense", "amount": 1950, "category": "transport", "accountId": "epay", "date": "2026-08-26", "note": "通勤與高鐵票" },
+    { "id": "tx_202608_07", "type": "transfer", "amount": 3100, "category": "transfer", "accountId": "bank", "toAccountId": "card", "date": "2026-08-30", "note": "繳八月信用卡費" },
 
     { "id": "tx_202609_01", "type": "income", "amount": 45000, "category": "salary", "accountId": "bank", "date": "2026-09-05", "note": "九月份薪資" },
     { "id": "tx_202609_02", "type": "expense", "amount": 12000, "category": "housing", "accountId": "bank", "date": "2026-09-06", "note": "房租與水電費" },
     { "id": "tx_202609_03", "type": "expense", "amount": 8400, "category": "food", "accountId": "cash", "date": "2026-09-16", "note": "九月飲食與中秋烤肉" },
-    { "id": "tx_202609_04", "type": "expense", "amount": 2400, "category": "education", "accountId": "epay", "date": "2026-09-21", "note": "線上課程與技術書籍" },
+    { "id": "tx_202609_04", "type": "expense", "amount": 2400, "category": "education", "accountId": "card", "date": "2026-09-21", "note": "線上課程與技術書籍" },
     { "id": "tx_202609_05", "type": "expense", "amount": 2200, "category": "transport", "accountId": "epay", "date": "2026-09-24", "note": "通勤與油錢" },
+    { "id": "tx_202609_06", "type": "transfer", "amount": 2400, "category": "transfer", "accountId": "bank", "toAccountId": "card", "date": "2026-09-30", "note": "繳九月信用卡費" },
 
     { "id": "tx_202610_01", "type": "income", "amount": 46500, "category": "salary", "accountId": "bank", "date": "2026-10-05", "note": "十月份薪資（調薪）" },
     { "id": "tx_202610_02", "type": "income", "amount": 6000, "category": "freelance", "accountId": "bank", "date": "2026-10-20", "note": "週末接案設計費" },
     { "id": "tx_202610_03", "type": "expense", "amount": 12200, "category": "housing", "accountId": "bank", "date": "2026-10-06", "note": "房租與電費" },
     { "id": "tx_202610_04", "type": "expense", "amount": 8900, "category": "food", "accountId": "cash", "date": "2026-10-15", "note": "十月餐飲與咖啡" },
-    { "id": "tx_202610_05", "type": "expense", "amount": 5600, "category": "shopping", "accountId": "epay", "date": "2026-10-24", "note": "秋季外套與球鞋" },
+    { "id": "tx_202610_05", "type": "expense", "amount": 5600, "category": "shopping", "accountId": "card", "date": "2026-10-24", "note": "秋季外套與球鞋" },
     { "id": "tx_202610_06", "type": "expense", "amount": 1800, "category": "transport", "accountId": "epay", "date": "2026-10-27", "note": "通勤與交通費" },
+    { "id": "tx_202610_07", "type": "transfer", "amount": 5600, "category": "transfer", "accountId": "bank", "toAccountId": "card", "date": "2026-10-30", "note": "繳十月信用卡費" },
 
     { "id": "tx_202611_01", "type": "income", "amount": 46500, "category": "salary", "accountId": "bank", "date": "2026-11-05", "note": "十一月份薪資" },
     { "id": "tx_202611_02", "type": "income", "amount": 2800, "category": "investment", "accountId": "bank", "date": "2026-11-18", "note": "季度配息" },
     { "id": "tx_202611_03", "type": "expense", "amount": 12000, "category": "housing", "accountId": "bank", "date": "2026-11-06", "note": "房租與網路費" },
     { "id": "tx_202611_04", "type": "expense", "amount": 9100, "category": "food", "accountId": "cash", "date": "2026-11-14", "note": "十一月日常飲食" },
-    { "id": "tx_202611_05", "type": "expense", "amount": 6400, "category": "shopping", "accountId": "epay", "date": "2026-11-11", "note": "雙十一 3C 配件與生活用品" },
-    { "id": "tx_202611_06", "type": "expense", "amount": 2650, "category": "entertainment", "accountId": "epay", "date": "2026-11-23", "note": "演唱會門票與遊戲" },
+    { "id": "tx_202611_05", "type": "expense", "amount": 6400, "category": "shopping", "accountId": "card", "date": "2026-11-11", "note": "雙十一 3C 配件與生活用品" },
+    { "id": "tx_202611_06", "type": "expense", "amount": 2650, "category": "entertainment", "accountId": "card", "date": "2026-11-23", "note": "演唱會門票與遊戲" },
     { "id": "tx_202611_07", "type": "expense", "amount": 2050, "category": "transport", "accountId": "epay", "date": "2026-11-28", "note": "捷運月票與計程車" },
+    { "id": "tx_202611_08", "type": "transfer", "amount": 9050, "category": "transfer", "accountId": "bank", "toAccountId": "card", "date": "2026-11-30", "note": "繳十一月信用卡費" },
 
     { "id": "tx_202612_01", "type": "income", "amount": 46500, "category": "salary", "accountId": "bank", "date": "2026-12-05", "note": "十二月份薪資" },
     { "id": "tx_202612_02", "type": "income", "amount": 8500, "category": "bonus", "accountId": "bank", "date": "2026-12-20", "note": "年度績效小獎金" },
-    { "id": "tx_202612_03", "type": "expense", "amount": 12000, "category": "housing", "accountId": "bank", "date": "2026-12-06", "note": "十二月房租" },
-    { "id": "tx_202612_04", "type": "expense", "amount": 890, "category": "housing", "accountId": "bank", "date": "2026-12-10", "note": "水電與寬頻網路費" },
-    { "id": "tx_202612_05", "type": "expense", "amount": 1200, "category": "transport", "accountId": "epay", "date": "2026-12-02", "note": "TPASS 通勤月票" },
-    { "id": "tx_202612_06", "type": "expense", "amount": 1450, "category": "food", "accountId": "cash", "date": "2026-12-04", "note": "首週超市採買與午晚餐" },
-    { "id": "tx_202612_07", "type": "expense", "amount": 1850, "category": "food", "accountId": "epay", "date": "2026-12-09", "note": "同事聚餐火鍋" },
-    { "id": "tx_202612_08", "type": "expense", "amount": 1680, "category": "education", "accountId": "epay", "date": "2026-12-12", "note": "購買程式設計與理財書籍" },
-    { "id": "tx_202612_09", "type": "expense", "amount": 2100, "category": "food", "accountId": "cash", "date": "2026-12-15", "note": "第二週外食與精品咖啡" },
-    { "id": "tx_202612_10", "type": "expense", "amount": 3290, "category": "shopping", "accountId": "epay", "date": "2026-12-17", "note": "冬季保暖外套與圍巾" },
-    { "id": "tx_202612_11", "type": "expense", "amount": 650, "category": "medical", "accountId": "cash", "date": "2026-12-18", "note": "牙科例行洗牙與保健品" },
-    { "id": "tx_202612_12", "type": "expense", "amount": 1980, "category": "entertainment", "accountId": "epay", "date": "2026-12-21", "note": "聖誕交換禮物與電影" },
-    { "id": "tx_202612_13", "type": "expense", "amount": 2450, "category": "food", "accountId": "epay", "date": "2026-12-24", "note": "平安夜餐廳大餐" },
-    { "id": "tx_202612_14", "type": "expense", "amount": 780, "category": "transport", "accountId": "epay", "date": "2026-12-25", "note": "返鄉高鐵車票" },
-    { "id": "tx_202612_15", "type": "expense", "amount": 1280, "category": "shopping", "accountId": "epay", "date": "2026-12-26", "note": "生活日用品補貨" },
-    { "id": "tx_202612_16", "type": "expense", "amount": 1150, "category": "entertainment", "accountId": "epay", "date": "2026-12-27", "note": "串流月費與週末桌遊" },
-    { "id": "tx_202612_17", "type": "expense", "amount": 420, "category": "food", "accountId": "cash", "date": "2026-12-28", "note": "早午餐與手搖飲" }
+    { "id": "tx_202612_03", "type": "transfer", "amount": 10000, "category": "transfer", "accountId": "bank", "toAccountId": "cash", "date": "2026-12-05", "note": "ATM 提領生活現金" },
+    { "id": "tx_202612_04", "type": "transfer", "amount": 5000, "category": "transfer", "accountId": "bank", "toAccountId": "epay", "date": "2026-12-05", "note": "儲值行動支付餘額" },
+    { "id": "tx_202612_05", "type": "expense", "amount": 12000, "category": "housing", "accountId": "bank", "date": "2026-12-06", "note": "十二月房租" },
+    { "id": "tx_202612_06", "type": "expense", "amount": 890, "category": "housing", "accountId": "bank", "date": "2026-12-10", "note": "水電與寬頻網路費" },
+    { "id": "tx_202612_07", "type": "expense", "amount": 1200, "category": "transport", "accountId": "card", "date": "2026-12-02", "note": "TPASS 通勤月票" },
+    { "id": "tx_202612_08", "type": "expense", "amount": 1450, "category": "food", "accountId": "cash", "date": "2026-12-04", "note": "首週超市採買與午晚餐" },
+    { "id": "tx_202612_09", "type": "expense", "amount": 1850, "category": "food", "accountId": "epay", "date": "2026-12-09", "note": "同事聚餐火鍋" },
+    { "id": "tx_202612_10", "type": "expense", "amount": 1680, "category": "education", "accountId": "card", "date": "2026-12-12", "note": "購買程式設計與理財書籍" },
+    { "id": "tx_202612_11", "type": "expense", "amount": 2100, "category": "food", "accountId": "cash", "date": "2026-12-15", "note": "第二週外食與精品咖啡" },
+    { "id": "tx_202612_12", "type": "expense", "amount": 3290, "category": "shopping", "accountId": "card", "date": "2026-12-17", "note": "冬季保暖外套與圍巾" },
+    { "id": "tx_202612_13", "type": "expense", "amount": 650, "category": "medical", "accountId": "cash", "date": "2026-12-18", "note": "牙科例行洗牙與保健品" },
+    { "id": "tx_202612_14", "type": "expense", "amount": 1980, "category": "entertainment", "accountId": "card", "date": "2026-12-21", "note": "聖誕交換禮物與電影" },
+    { "id": "tx_202612_15", "type": "expense", "amount": 2450, "category": "food", "accountId": "epay", "date": "2026-12-24", "note": "平安夜餐廳大餐" },
+    { "id": "tx_202612_16", "type": "expense", "amount": 780, "category": "transport", "accountId": "card", "date": "2026-12-25", "note": "返鄉高鐵車票" },
+    { "id": "tx_202612_17", "type": "expense", "amount": 1280, "category": "shopping", "accountId": "epay", "date": "2026-12-26", "note": "生活日用品補貨" },
+    { "id": "tx_202612_18", "type": "expense", "amount": 1150, "category": "entertainment", "accountId": "card", "date": "2026-12-27", "note": "串流月費與週末桌遊" },
+    { "id": "tx_202612_19", "type": "expense", "amount": 420, "category": "food", "accountId": "cash", "date": "2026-12-28", "note": "早午餐與手搖飲" }
   ]
 }

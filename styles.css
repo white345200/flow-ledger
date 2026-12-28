@@ -48,6 +48,11 @@
   padding: 0;
 }
 
+html, body {
+  overflow-x: hidden;
+  max-width: 100%;
+}
+
 body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif;
   background: var(--bg);
@@ -134,6 +139,7 @@ button, input, select {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 /* Buttons */
@@ -216,6 +222,8 @@ button, input, select {
   color: var(--text-muted);
   cursor: pointer;
   transition: all 0.15s ease;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .chip-btn.active {
@@ -1578,6 +1586,123 @@ button, input, select {
   cursor: pointer;
 }
 
+/* Smart Insights Strip */
+.insights-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.insight-pill {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 11px 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.82rem;
+  box-shadow: var(--shadow-sm);
+}
+
+.insight-icon {
+  font-size: 1.15rem;
+  flex-shrink: 0;
+}
+
+.insight-pill strong {
+  color: var(--text);
+}
+
+.insight-pill span {
+  color: var(--text-muted);
+}
+
+/* Calc & Tags & Cloud Sync */
+.field-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.calc-preview {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.calc-ops {
+  display: flex;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.calc-ops .calc-op {
+  flex: 1;
+  text-align: center;
+  font-size: 0.85rem;
+  padding: 4px 0;
+}
+
+.tx-tag-chip {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--primary);
+  background: var(--primary-soft);
+  padding: 1px 7px;
+  border-radius: 999px;
+  margin-left: 5px;
+  cursor: pointer;
+}
+
+.cloud-sync-box {
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--surface-alt);
+  border: 1px solid var(--primary);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cloud-sync-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cloud-sync-head h4 {
+  font-size: 0.92rem;
+}
+
+.mobile-fab {
+  display: none;
+  position: fixed;
+  right: 18px;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  border: none;
+  background: var(--primary);
+  color: #ffffff;
+  font-size: 1.6rem;
+  font-weight: 700;
+  box-shadow: 0 10px 24px rgba(79, 70, 229, 0.42);
+  cursor: pointer;
+  z-index: 900;
+  place-items: center;
+}
+
+.mobile-fab:active {
+  transform: scale(0.94);
+}
+
 /* Toast */
 .toast {
   position: fixed;
@@ -1591,6 +1716,20 @@ button, input, select {
   font-size: 0.88rem;
   font-weight: 600;
   box-shadow: var(--shadow-md);
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.toast-undo {
+  border: none;
+  background: var(--primary);
+  color: #ffffff;
+  padding: 4px 10px;
+  border-radius: 7px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 .hidden {
@@ -1632,10 +1771,10 @@ button, input, select {
 
 @media (max-width: 640px) {
   .app-shell {
-    padding: 12px 12px calc(32px + env(safe-area-inset-bottom, 0px));
+    padding: 12px 12px calc(86px + env(safe-area-inset-bottom, 0px));
   }
   .topbar {
-    padding: 12px 14px;
+    padding: 12px 12px;
     gap: 10px;
   }
   .brand-logo {
@@ -1647,17 +1786,41 @@ button, input, select {
   }
   .topbar-actions {
     width: 100%;
-    justify-content: space-between;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .topbar-actions .btn {
+    padding: 7px 10px;
+    font-size: 0.82rem;
+    min-height: 36px;
+  }
+  .topbar-actions .icon-btn {
+    width: 36px;
+    height: 36px;
+    min-height: 36px;
   }
   .topbar-actions #openAddTxBtn {
-    flex: 1;
+    flex: 1 1 100%;
   }
   .month-switcher {
+    width: 100%;
     padding: 4px;
     justify-content: space-between;
+    min-width: 0;
   }
   .month-input {
-    font-size: 0.88rem;
+    font-size: 0.85rem;
+    min-width: 0;
+    flex: 1;
+    text-align: center;
+  }
+  .insights-strip {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .mobile-fab {
+    display: grid;
   }
   .card {
     padding: 16px;

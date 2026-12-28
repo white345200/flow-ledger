@@ -3,6 +3,8 @@
 
   const STORAGE_KEY = 'flowledger_data_v1';
   const THEME_KEY = 'flowledger_theme_v1';
+  const PRIVACY_KEY = 'flowledger_privacy_v1';
+  const GIST_CFG_KEY = 'flowledger_gist_cfg_v1';
 
   const KIND_META = {
     cash: { label: '現金', icon: '💵', color: '#10b981' },
@@ -11,7 +13,7 @@
     card: { label: '信用卡', icon: '💳', color: '#8b5cf6' },
   };
 
-  const CATEGORIES = {
+  const BASE_CATEGORIES = {
     expense: [
       { id: 'food', name: '飲食餐飲', icon: '🍽️', color: '#f97316' },
       { id: 'housing', name: '居家房租', icon: '🏠', color: '#3b82f6' },
@@ -31,12 +33,17 @@
     ],
   };
 
-  const CATEGORY_MAP = [...CATEGORIES.expense, ...CATEGORIES.income].reduce((acc, c) => {
-    acc[c.id] = c;
-    return acc;
-  }, {
-    transfer: { id: 'transfer', name: '帳戶轉帳', icon: '🔁', color: '#4f46e5' },
-  });
+  function getCategories(type) {
+    const base = BASE_CATEGORIES[type] || [];
+    const custom = (data && data.customCategories && data.customCategories[type]) || [];
+    return [...base, ...custom];
+  }
+
+  function getCategoryMeta(id) {
+    if (id === 'transfer') return { id: 'transfer', name: '帳戶轉帳', icon: '🔁', color: '#4f46e5' };
+    const all = [...getCategories('expense'), ...getCategories('income')];
+    return all.find((c) => c.id === id) || { id, name: id, icon: '📌', color: '#64748b' };
+  }
 
   const DEFAULT_DATA = {
     version: '2.0',
@@ -138,6 +145,7 @@
     allTime: false,
     trendMode: 'monthly',
     quickInstant: true,
+    privacyMode: localStorage.getItem(PRIVACY_KEY) === '1',
     advOpen: false,
     search: '',
     filterType: 'all',
@@ -197,6 +205,7 @@
     if (!Array.isArray(out.presets)) out.presets = clone(DEFAULT_DATA.presets);
     if (!Array.isArray(out.recurring)) out.recurring = clone(DEFAULT_DATA.recurring);
     if (!out.budgets) out.budgets = clone(DEFAULT_DATA.budgets);
+    if (!out.customCategories) out.customCategories = { expense: [], income: [] };
     return out;
   }
 
@@ -238,8 +247,9 @@
   }
 
   function formatMoney(num, showSign = false) {
-    const abs = Math.abs(Math.round(num)).toLocaleString('zh-TW');
     const prefix = data.currency || 'NT$';
+    if (uiState.privacyMode) return `${prefix} ••••`;
+    const abs = Math.abs(Math.round(num)).toLocaleString('zh-TW');
     if (showSign) {
       if (num > 0) return `+${prefix} ${abs}`;
       if (num < 0) return `-${prefix} ${abs}`;
@@ -250,10 +260,38 @@
   }
 
   function formatShortMoney(num) {
+    if (uiState.privacyMode) return '••••';
     const abs = Math.abs(num);
     if (abs >= 10000) return `${(num / 10000).toFixed(abs % 10000 === 0 ? 0 : 1)}萬`;
     if (abs >= 1000) return `${(num / 1000).toFixed(abs % 1000 === 0 ? 0 : 1)}k`;
     return `${Math.round(num)}`;
+  }
+
+  function evalAmountExpr(raw) {
+    const cleaned = String(raw || '')
+      .replace(/,/g, '')
+      .replace(/×/g, '*')
+      .replace(/÷/g, '/')
+      .replace(/−/g, '-')
+      .trim();
+    if (!cleaned || !/^[\d+\-*/().\s]+$/.test(cleaned)) return null;
+    try {
+      const val = Function(`"use strict"; return (${cleaned});`)();
+      if (typeof val === 'number' && Number.isFinite(val) && val > 0) {
+        return Math.round(val);
+      }
+    } catch (_) {
+      return null;
+    }
+    return null;
+  }
+
+  function shiftDateByMonths(dateStr, deltaMonths) {
+    const [y, m, d] = dateStr.split('-').map(Number);
+    const target = new Date(y, m - 1 + deltaMonths, 1);
+    const maxDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+    const day = Math.min(d, maxDay);
+    return `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
   }
 
   function shiftMonth(ym, delta) {
@@ -276,12 +314,26 @@
   }
 
   let toastTimer = null;
-  function showToast(msg) {
+  function showToast(msg, onUndo = null) {
     const el = $('toast');
-    el.textContent = msg;
+    el.innerHTML = '';
+    const span = document.createElement('span');
+    span.textContent = msg;
+    el.appendChild(span);
+    if (typeof onUndo === 'function') {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'toast-undo';
+      btn.textContent = '復原';
+      btn.addEventListener('click', () => {
+        el.classList.add('hidden');
+        onUndo();
+      });
+      el.appendChild(btn);
+    }
     el.classList.remove('hidden');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.add('hidden'), 2800);
+    toastTimer = setTimeout(() => el.classList.add('hidden'), onUndo ? 5200 : 2800);
   }
 
   // Tooltip helpers
@@ -376,7 +428,7 @@
     catSelect.innerHTML = '<option value="all">全部分類</option>';
     const expGroup = document.createElement('optgroup');
     expGroup.label = '支出分類';
-    CATEGORIES.expense.forEach((c) => {
+    getCategories('expense').forEach((c) => {
       const opt = document.createElement('option');
       opt.value = c.id;
       opt.textContent = `${c.icon} ${c.name}`;
@@ -384,7 +436,7 @@
     });
     const incGroup = document.createElement('optgroup');
     incGroup.label = '收入分類';
-    CATEGORIES.income.forEach((c) => {
+    getCategories('income').forEach((c) => {
       const opt = document.createElement('option');
       opt.value = c.id;
       opt.textContent = `${c.icon} ${c.name}`;
@@ -421,7 +473,7 @@
 
     // Preset categories (expense)
     const preCat = $('newPresetCategory');
-    preCat.innerHTML = CATEGORIES.expense.map((c) => `<option value="${c.id}">${c.icon} ${c.name}</option>`).join('');
+    preCat.innerHTML = getCategories('expense').map((c) => `<option value="${c.id}">${c.icon} ${c.name}</option>`).join('');
   }
 
   // Render KPIs
@@ -481,6 +533,64 @@
     return `較上月 ${arrow} ${Math.abs(pct)}%`;
   }
 
+  // Render Smart Insights Strip
+  function renderInsights() {
+    const strip = $('insightsStrip');
+    if (!strip) return;
+    const ym = uiState.selectedMonth;
+    const [y, m] = ym.split('-').map(Number);
+    const daysInMonth = new Date(y, m, 0).getDate();
+    const todayStr = getTodayStr();
+    const isCurrMonth = todayStr.startsWith(ym);
+    const elapsedDays = isCurrMonth ? Math.max(1, Number(todayStr.slice(8, 10))) : daysInMonth;
+
+    const currTxs = getMonthTransactions(ym);
+    const currStats = summarize(currTxs);
+    const dailyAvg = Math.round(currStats.expense / elapsedDays);
+    const projected = Math.round(dailyAvg * daysInMonth);
+
+    // Compare category delta vs previous month
+    const prevYm = shiftMonth(ym, -1);
+    const prevTxs = getMonthTransactions(prevYm);
+    const currByCat = {};
+    const prevByCat = {};
+    currTxs.filter((t) => t.type === 'expense').forEach((t) => { currByCat[t.category] = (currByCat[t.category] || 0) + Number(t.amount); });
+    prevTxs.filter((t) => t.type === 'expense').forEach((t) => { prevByCat[t.category] = (prevByCat[t.category] || 0) + Number(t.amount); });
+    let topJumpCat = null;
+    let topJumpVal = 0;
+    Object.keys(currByCat).forEach((catId) => {
+      const diff = (currByCat[catId] || 0) - (prevByCat[catId] || 0);
+      if (diff > topJumpVal) {
+        topJumpVal = diff;
+        topJumpCat = catId;
+      }
+    });
+
+    // Year-to-date summary
+    const yearPrefix = `${y}-`;
+    const yearStats = summarize(data.transactions.filter((t) => t.date.startsWith(yearPrefix)));
+
+    const jumpMeta = topJumpCat ? getCategoryMeta(topJumpCat) : null;
+    const jumpHtml = jumpMeta
+      ? `<span>較上月增加最多：</span><strong>${jumpMeta.icon} ${escapeHtml(jumpMeta.name)} (+${formatShortMoney(topJumpVal)})</strong>`
+      : `<span>消費控制良好：</span><strong>無明顯暴增分類</strong>`;
+
+    strip.innerHTML = `
+      <div class="insight-pill">
+        <span class="insight-icon">📅</span>
+        <div><span>本月日均支出 </span><strong>${formatMoney(dailyAvg)}</strong><span> · 預估月底 ${formatShortMoney(projected)}</span></div>
+      </div>
+      <div class="insight-pill">
+        <span class="insight-icon">📈</span>
+        <div>${jumpHtml}</div>
+      </div>
+      <div class="insight-pill">
+        <span class="insight-icon">🏆</span>
+        <div><span>${y} 年累計結餘 </span><strong class="${yearStats.net >= 0 ? 'text-income' : 'text-expense'}">${formatMoney(yearStats.net)}</strong></div>
+      </div>
+    `;
+  }
+
   // Render Quick Presets Bar
   function renderPresets() {
     const container = $('presetList');
@@ -513,7 +623,16 @@
         <span class="legend-item"><i class="swatch swatch-expense"></i>支出</span>
         <span class="legend-item"><i class="swatch swatch-net"></i>結餘趨勢</span>
       `;
-      renderMonthlyBarChart(container);
+      renderMonthlyBarChart(container, 6);
+    } else if (uiState.trendMode === 'yearly') {
+      const y = uiState.selectedMonth.slice(0, 4);
+      $('trendSubtitle').textContent = `${y} 年 1 ～ 12 月全年度收支與結餘總覽`;
+      legendEl.innerHTML = `
+        <span class="legend-item"><i class="swatch swatch-income"></i>收入</span>
+        <span class="legend-item"><i class="swatch swatch-expense"></i>支出</span>
+        <span class="legend-item"><i class="swatch swatch-net"></i>結餘趨勢</span>
+      `;
+      renderMonthlyBarChart(container, 12);
     } else {
       $('trendSubtitle').textContent = `${formatMonthLabel(uiState.selectedMonth)} 每日支出變化趨勢`;
       legendEl.innerHTML = `<span class="legend-item"><i class="swatch swatch-expense"></i>每日支出</span>`;
@@ -521,12 +640,21 @@
     }
   }
 
-  function renderMonthlyBarChart(container) {
+  function renderMonthlyBarChart(container, count = 6) {
     const months = [];
-    for (let i = 5; i >= 0; i--) {
-      const ym = shiftMonth(uiState.selectedMonth, -i);
-      const s = summarize(getMonthTransactions(ym));
-      months.push({ ym, label: `${Number(ym.slice(5))}月`, ...s });
+    if (count === 12) {
+      const y = uiState.selectedMonth.slice(0, 4);
+      for (let m = 1; m <= 12; m++) {
+        const ym = `${y}-${String(m).padStart(2, '0')}`;
+        const s = summarize(getMonthTransactions(ym));
+        months.push({ ym, label: `${m}月`, ...s });
+      }
+    } else {
+      for (let i = 5; i >= 0; i--) {
+        const ym = shiftMonth(uiState.selectedMonth, -i);
+        const s = summarize(getMonthTransactions(ym));
+        months.push({ ym, label: `${Number(ym.slice(5))}月`, ...s });
+      }
     }
 
     const W = 640;
@@ -729,7 +857,7 @@
         id,
         amount,
         pct: total > 0 ? (amount / total) * 100 : 0,
-        meta: CATEGORY_MAP[id] || { name: id, icon: '📦', color: '#94a3b8' },
+        meta: getCategoryMeta(id),
       }))
       .sort((a, b) => b.amount - a.amount);
 
@@ -843,7 +971,7 @@
     let totalBudget = 0;
     let totalSpent = 0;
 
-    const rows = CATEGORIES.expense.map((cat) => {
+    const rows = getCategories('expense').map((cat) => {
       const budget = Number((data.budgets && data.budgets[cat.id]) || 0);
       const spent = spentMap[cat.id] || 0;
       totalBudget += budget;
@@ -933,7 +1061,7 @@
 
   // Render Advanced Multi-Select Chips & Active Filter Bar
   function renderAdvFilterChips() {
-    const allCats = [...CATEGORIES.expense, ...CATEGORIES.income, CATEGORY_MAP.transfer];
+    const allCats = [...getCategories('expense'), ...getCategories('income'), getCategoryMeta('transfer')];
     $('advCategoryChips').innerHTML = allCats
       .map((c) => {
         const sel = uiState.selectedCategories.includes(c.id);
@@ -987,12 +1115,14 @@
     if (uiState.search.trim()) {
       const q = uiState.search.trim().toLowerCase();
       list = list.filter((t) => {
-        const cat = CATEGORY_MAP[t.category];
+        const cat = getCategoryMeta(t.category);
         const acc = accountMap[t.accountId];
         const toAcc = accountMap[t.toAccountId];
+        const tagsStr = Array.isArray(t.tags) ? t.tags.join(' ').toLowerCase() : '';
         return (
           (t.note || '').toLowerCase().includes(q) ||
           (t.invoiceNo || '').toLowerCase().includes(q) ||
+          tagsStr.includes(q) ||
           (cat && cat.name.toLowerCase().includes(q)) ||
           (acc && acc.name.toLowerCase().includes(q)) ||
           (toAcc && toAcc.name.toLowerCase().includes(q)) ||
@@ -1034,7 +1164,7 @@
       tags.push({ key: 'invoice', label: '僅含電子發票' });
     }
     if (uiState.selectedCategories.length > 0) {
-      const names = uiState.selectedCategories.map((id) => CATEGORY_MAP[id]?.name || id).join('、');
+      const names = uiState.selectedCategories.map((id) => getCategoryMeta(id).name).join('、');
       tags.push({ key: 'cats', label: `分類：${names}` });
     }
     if (uiState.selectedAccounts.length > 0) {
@@ -1109,9 +1239,7 @@
       .map((t) => {
         const isTransfer = t.type === 'transfer';
         const isInc = t.type === 'income';
-        const cat = isTransfer
-          ? CATEGORY_MAP.transfer
-          : CATEGORY_MAP[t.category] || { name: t.category, icon: '📌' };
+        const cat = isTransfer ? getCategoryMeta('transfer') : getCategoryMeta(t.category);
         const acc = accountMap[t.accountId] || { name: t.accountId, icon: '💳' };
         const toAcc = isTransfer ? accountMap[t.toAccountId] || { name: t.toAccountId, icon: '💳' } : null;
         const accDisplay = isTransfer
@@ -1123,12 +1251,15 @@
           ? formatMoney(t.amount)
           : formatMoney(isInc ? Number(t.amount) : -Number(t.amount), true);
         const invBadge = t.invoiceNo ? `<span class="inv-tag">${escapeHtml(t.invoiceNo)}</span>` : '';
+        const tagsHtml = Array.isArray(t.tags) && t.tags.length > 0
+          ? t.tags.map((tg) => `<span class="tx-tag-chip" data-tag-click="${escapeHtml(tg)}">${escapeHtml(tg)}</span>`).join('')
+          : '';
 
         return `
           <tr>
             <td class="td-date"><span>${escapeHtml(t.date)}</span><span class="account-pill mobile-acc">${accDisplay}</span></td>
             <td class="td-cat"><span class="cat-pill">${cat.icon} ${escapeHtml(cat.name)}</span></td>
-            <td class="td-note">${escapeHtml(t.note || '—')}${invBadge}</td>
+            <td class="td-note">${escapeHtml(t.note || '—')}${invBadge}${tagsHtml}</td>
             <td class="td-acc"><span class="account-pill">${accDisplay}</span></td>
             <td class="td-amount align-right tx-amount ${amtCls}">${amtText}</td>
             <td class="td-actions align-right">
@@ -1148,6 +1279,7 @@
     $('allTimeToggle').classList.toggle('active', uiState.allTime);
     $('quickModeToggle').classList.toggle('active', uiState.quickInstant);
     $('quickModeToggle').textContent = uiState.quickInstant ? '點即入帳' : '開啟微調';
+    if ($('privacyIcon')) $('privacyIcon').textContent = uiState.privacyMode ? '🙈' : '👁️';
     document.querySelectorAll('.seg-btn').forEach((btn) => {
       const active = btn.dataset.trend === uiState.trendMode;
       btn.classList.toggle('active', active);
@@ -1159,6 +1291,7 @@
     populateStaticFilters();
     renderAdvFilterChips();
     renderKPIs();
+    renderInsights();
     renderPresets();
     renderTrendChart();
     renderDonutChart();
@@ -1177,6 +1310,28 @@
     $(id).classList.add('hidden');
   }
 
+  function updateInstallmentVisibility() {
+    const isNew = !$('txId').value;
+    const acc = data.accounts.find((a) => a.id === $('txAccount').value);
+    const show = isNew && uiState.modalTxType === 'expense' && acc && acc.kind === 'card';
+    $('txInstallmentGroup').classList.toggle('hidden', !show);
+    if (!show) $('txInstallments').value = '1';
+  }
+
+  function updateCalcPreview() {
+    const raw = $('txAmount').value.trim();
+    const preview = $('calcPreview');
+    if (/[+\-*/×÷−]/.test(raw)) {
+      const val = evalAmountExpr(raw);
+      if (val !== null) {
+        preview.textContent = `= NT$ ${val.toLocaleString('zh-TW')}`;
+        preview.classList.remove('hidden');
+        return;
+      }
+    }
+    preview.classList.add('hidden');
+  }
+
   function renderCategoryPicker(type, selectedId) {
     uiState.modalTxType = type;
     document.querySelectorAll('.type-btn').forEach((btn) => {
@@ -1186,14 +1341,16 @@
     const isTransfer = type === 'transfer';
     $('txCategoryGroup').classList.toggle('hidden', isTransfer);
     $('txToAccountGroup').classList.toggle('hidden', !isTransfer);
+    $('txTagsGroup').classList.toggle('hidden', isTransfer);
     $('txAccountLabel').textContent = isTransfer ? '轉出帳戶' : '帳戶';
 
     if (isTransfer) {
       $('txCategory').value = 'transfer';
+      updateInstallmentVisibility();
       return;
     }
 
-    const cats = CATEGORIES[type] || CATEGORIES.expense;
+    const cats = getCategories(type);
     const validSelected = cats.some((c) => c.id === selectedId) ? selectedId : cats[0].id;
     uiState.modalSelectedCategory = validSelected;
     $('txCategory').value = validSelected;
@@ -1208,6 +1365,7 @@
         `
       )
       .join('');
+    updateInstallmentVisibility();
   }
 
   function openTxModal(tx = null, prefill = null) {
@@ -1215,6 +1373,8 @@
     const banner = $('txInvoiceBanner');
     banner.classList.add('hidden');
     $('txInvoiceNo').value = '';
+    $('calcPreview').classList.add('hidden');
+    $('txInstallments').value = '1';
 
     if (tx) {
       $('txModalTitle').textContent = '編輯交易紀錄';
@@ -1224,6 +1384,7 @@
       $('txAccount').value = tx.accountId;
       if (tx.toAccountId) $('txToAccount').value = tx.toAccountId;
       $('txNote').value = tx.note || '';
+      $('txTags').value = Array.isArray(tx.tags) ? tx.tags.join(' ') : '';
       if (tx.invoiceNo) {
         $('txInvoiceNo').value = tx.invoiceNo;
         banner.textContent = `🧾 電子發票號碼：${tx.invoiceNo}`;
@@ -1243,6 +1404,7 @@
         $('txToAccount').value = data.accounts[1].id;
       }
       $('txNote').value = prefill?.note || '';
+      $('txTags').value = '';
       if (prefill?.invoiceNo) {
         $('txInvoiceNo').value = prefill.invoiceNo;
         banner.textContent = `🧾 已由發票掃描帶入：${prefill.invoiceNo}`;
@@ -1250,6 +1412,7 @@
       }
       renderCategoryPicker(prefill?.type || 'expense', prefill?.category || 'food');
     }
+    updateInstallmentVisibility();
     openModal('txModal');
     setTimeout(() => $('txAmount').focus(), 40);
   }
@@ -1461,7 +1624,7 @@
         ${pendingCsvRows
           .slice(0, 50)
           .map((r) => {
-            const cat = CATEGORY_MAP[r.category] || CATEGORY_MAP.other_expense;
+            const cat = getCategoryMeta(r.category);
             return `
               <div class="csv-preview-row ${r.isDuplicate ? 'is-dup' : ''}">
                 <div>
@@ -1597,7 +1760,7 @@
       return;
     }
     lastParsedInvoice = parsed;
-    const cat = CATEGORY_MAP[parsed.category] || CATEGORY_MAP.other_expense;
+    const cat = getCategoryMeta(parsed.category);
     card.innerHTML = `
       <div class="parsed-invoice-head">
         <span>✅ 解析成功：${escapeHtml(parsed.invoiceNo)}</span>
@@ -1772,9 +1935,145 @@
     img.src = url;
   }
 
-  // ================= Modals: Budgets, Accounts, Presets, Recurring =================
+  // ================= Modals: Budgets, Accounts, Presets, Recurring, Custom Categories, Cloud Sync =================
+  function renderCustomCategoriesManager() {
+    const el = $('customCategoryList');
+    const expCustom = data.customCategories?.expense || [];
+    const incCustom = data.customCategories?.income || [];
+    const combined = [
+      ...expCustom.map((c) => ({ ...c, type: 'expense' })),
+      ...incCustom.map((c) => ({ ...c, type: 'income' })),
+    ];
+    if (combined.length === 0) {
+      el.innerHTML = '<p class="modal-hint">目前尚未建立自訂分類（內建分類已預設啟用），可在下方新增您的專屬分類。</p>';
+      return;
+    }
+    el.innerHTML = combined
+      .map(
+        (c) => `
+          <div class="mgr-row">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="donut-color" style="background:${escapeHtml(c.color)}"></span>
+              <strong>${escapeHtml(c.icon)} ${escapeHtml(c.name)}</strong>
+              <span class="kind-tag">${c.type === 'income' ? '收入' : '支出'}</span>
+            </div>
+            <button type="button" class="action-link delete del-cat-btn" data-cat-type="${c.type}" data-cat-id="${escapeHtml(c.id)}">刪除</button>
+          </div>
+        `
+      )
+      .join('');
+  }
+
+  function openCategoriesModal() {
+    renderCustomCategoriesManager();
+    openModal('categoriesModal');
+  }
+
+  function loadGistConfig() {
+    try {
+      return JSON.parse(localStorage.getItem(GIST_CFG_KEY) || '{}');
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function saveGistConfig(cfg) {
+    localStorage.setItem(GIST_CFG_KEY, JSON.stringify(cfg));
+  }
+
+  function initDataModalCloudFields() {
+    const cfg = loadGistConfig();
+    if ($('gistTokenInput')) $('gistTokenInput').value = cfg.token || '';
+    if ($('gistIdInput')) $('gistIdInput').value = cfg.gistId || '';
+    if ($('gistStatusText')) {
+      $('gistStatusText').textContent = cfg.lastSync ? `上次同步時間：${cfg.lastSync}` : '尚未進行雲端同步';
+    }
+  }
+
+  async function uploadToGist() {
+    const token = $('gistTokenInput').value.trim();
+    let gistId = $('gistIdInput').value.trim();
+    if (!token) {
+      alert('請先輸入具有 gist 權限的 GitHub Personal Access Token。');
+      return;
+    }
+    $('gistStatusText').textContent = '⏳ 正在上傳至私有 GitHub Gist...';
+    try {
+      const headers = {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/vnd.github+json',
+        'Content-Type': 'application/json',
+      };
+      const payload = {
+        description: 'FlowLedger Personal Accounting Private Backup',
+        public: false,
+        files: {
+          'flowledger-data.json': { content: JSON.stringify(data, null, 2) },
+        },
+      };
+      const url = gistId ? `https://api.github.com/gists/${encodeURIComponent(gistId)}` : 'https://api.github.com/gists';
+      const method = gistId ? 'PATCH' : 'POST';
+      const res = await fetch(url, { method, headers, body: JSON.stringify(payload) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const result = await res.json();
+      gistId = result.id;
+      const nowStr = new Date().toLocaleString('zh-TW');
+      $('gistIdInput').value = gistId;
+      saveGistConfig({ token, gistId, lastSync: nowStr });
+      $('gistStatusText').textContent = `✅ 上傳成功（${nowStr}）· Gist ID: ${gistId}`;
+      showToast('☁️ 已上傳同步至私有 GitHub Gist');
+    } catch (err) {
+      $('gistStatusText').textContent = `❌ 上傳失敗：請確認 Token 權限包含 gist（${err.message}）`;
+    }
+  }
+
+  async function downloadFromGist() {
+    const token = $('gistTokenInput').value.trim();
+    let gistId = $('gistIdInput').value.trim();
+    if (!token) {
+      alert('請先輸入 GitHub Personal Access Token。');
+      return;
+    }
+    $('gistStatusText').textContent = '⏳ 正在從私有 GitHub Gist 下載...';
+    try {
+      const headers = {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/vnd.github+json',
+      };
+      if (!gistId) {
+        const listRes = await fetch('https://api.github.com/gists?per_page=30', { headers });
+        if (!listRes.ok) throw new Error(`HTTP ${listRes.status}`);
+        const list = await listRes.json();
+        const found = list.find((g) => g.files && g.files['flowledger-data.json']);
+        if (!found) throw new Error('找不到 flowledger-data.json 備份，請先於另一台裝置上傳');
+        gistId = found.id;
+      }
+      const res = await fetch(`https://api.github.com/gists/${encodeURIComponent(gistId)}`, { headers });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const gist = await res.json();
+      const fileObj = gist.files && gist.files['flowledger-data.json'];
+      if (!fileObj || !fileObj.content) throw new Error('Gist 中無有效資料');
+      const parsed = JSON.parse(fileObj.content);
+      if (!parsed || !Array.isArray(parsed.transactions)) throw new Error('資料格式不正確');
+
+      data = normalizeData(parsed);
+      saveData();
+      const nowStr = new Date().toLocaleString('zh-TW');
+      $('gistIdInput').value = gistId;
+      saveGistConfig({ token, gistId, lastSync: nowStr });
+      $('gistStatusText').textContent = `✅ 已還原 ${data.transactions.length} 筆紀錄（${nowStr}）`;
+      uiState.selectedMonth = getInitialMonth(data.transactions);
+      uiState.allTime = false;
+      syncControls();
+      renderAll();
+      showToast(`☁️ 已從雲端同步 ${data.transactions.length} 筆紀錄`);
+    } catch (err) {
+      $('gistStatusText').textContent = `❌ 下載失敗：${err.message}`;
+    }
+  }
+
   function openBudgetModal() {
-    $('budgetFields').innerHTML = CATEGORIES.expense
+    $('budgetFields').innerHTML = getCategories('expense')
       .map(
         (cat) => `
           <label class="field">
@@ -1839,7 +2138,7 @@
     const accMap = Object.fromEntries(data.accounts.map((a) => [a.id, a]));
     el.innerHTML = data.presets
       .map((p) => {
-        const cat = CATEGORY_MAP[p.category]?.name || p.category;
+        const cat = getCategoryMeta(p.category).name;
         const acc = accMap[p.accountId]?.name || p.accountId;
         return `
           <div class="mgr-row">
@@ -1862,7 +2161,7 @@
 
   function populateRecCategories() {
     const type = $('newRecType').value;
-    const list = CATEGORIES[type] || CATEGORIES.expense;
+    const list = getCategories(type);
     $('newRecCategory').innerHTML = list.map((c) => `<option value="${c.id}">${c.icon} ${c.name}</option>`).join('');
   }
 
@@ -1900,7 +2199,7 @@
     listEl.innerHTML = data.recurring
       .map((rec) => {
         const done = isRecurringApplied(rec.id, ym);
-        const cat = CATEGORY_MAP[rec.category] || { icon: '📌', name: rec.category };
+        const cat = getCategoryMeta(rec.category);
         const acc = accMap[rec.accountId]?.name || rec.accountId;
         const amtCls = rec.type === 'income' ? 'text-income' : 'text-expense';
         return `
@@ -1957,7 +2256,7 @@
     const rows = source.map((t) => [
       t.date,
       t.type === 'income' ? '收入' : t.type === 'transfer' ? '轉帳' : '支出',
-      CATEGORY_MAP[t.category]?.name || t.category,
+      getCategoryMeta(t.category).name,
       accountMap[t.accountId] || t.accountId,
       t.toAccountId ? accountMap[t.toAccountId] || t.toAccountId : '',
       t.type === 'expense' ? -t.amount : t.amount,
@@ -2028,8 +2327,22 @@
       applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
     });
 
+    $('privacyToggleBtn').addEventListener('click', () => {
+      uiState.privacyMode = !uiState.privacyMode;
+      localStorage.setItem(PRIVACY_KEY, uiState.privacyMode ? '1' : '0');
+      syncControls();
+      renderAll();
+      showToast(uiState.privacyMode ? '🙈 已開啟隱私遮罩模式' : '👁️ 已關閉隱私遮罩模式');
+    });
+
     $('openAddTxBtn').addEventListener('click', () => openTxModal(null));
+    $('mobileFabBtn').addEventListener('click', () => openTxModal(null));
     $('openOpeningBtn').addEventListener('click', openAccountsModal);
+    $('openCategoriesBtn').addEventListener('click', openCategoriesModal);
+    $('openCategoriesFromDataBtn').addEventListener('click', () => {
+      closeModal('dataModal');
+      openCategoriesModal();
+    });
     $('quickTransferBtn').addEventListener('click', () => openTxModal(null, { title: '帳戶轉帳 / 領現 / 繳卡費', type: 'transfer' }));
     $('openScannerBtn').addEventListener('click', () => {
       populateStaticFilters();
@@ -2043,7 +2356,12 @@
     $('managePresetsBtn').addEventListener('click', openPresetsModal);
     $('editBudgetBtn').addEventListener('click', openBudgetModal);
     $('editAccountsBtn').addEventListener('click', openAccountsModal);
-    $('dataModalBtn').addEventListener('click', () => openModal('dataModal'));
+    $('dataModalBtn').addEventListener('click', () => {
+      initDataModalCloudFields();
+      openModal('dataModal');
+    });
+    $('gistUploadBtn').addEventListener('click', uploadToGist);
+    $('gistDownloadBtn').addEventListener('click', downloadFromGist);
 
     $('quickModeToggle').addEventListener('click', () => {
       uiState.quickInstant = !uiState.quickInstant;
@@ -2061,8 +2379,9 @@
       const targetDate = todayStr.startsWith(uiState.selectedMonth) ? todayStr : `${uiState.selectedMonth}-01`;
 
       if (uiState.quickInstant) {
+        const newId = `tx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
         data.transactions.push({
-          id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          id: newId,
           type: preset.type || 'expense',
           amount: Number(preset.amount),
           category: preset.category,
@@ -2072,7 +2391,12 @@
         });
         saveData();
         renderAll();
-        showToast(`⚡ 已快選入帳：${preset.icon} ${preset.label} ${formatMoney(preset.amount)}`);
+        showToast(`⚡ 已快選入帳：${preset.icon} ${preset.label} ${formatMoney(preset.amount)}`, () => {
+          data.transactions = data.transactions.filter((t) => t.id !== newId);
+          saveData();
+          renderAll();
+          showToast('已復原剛剛的快選紀錄');
+        });
       } else {
         openTxModal(null, {
           title: `快選微調：${preset.icon} ${preset.label}`,
@@ -2236,8 +2560,17 @@
       exportCsv(list, 'flowledger-filtered');
     });
 
-    // Table actions
+    // Table actions & tag click
     $('txTableBody').addEventListener('click', (e) => {
+      const tagChip = e.target.closest('[data-tag-click]');
+      if (tagChip) {
+        const tg = tagChip.dataset.tagClick;
+        uiState.search = tg;
+        $('searchInput').value = tg;
+        renderTransactions();
+        showToast(`已篩選標籤 ${tg}`);
+        return;
+      }
       const btn = e.target.closest('button[data-id]');
       if (!btn) return;
       const tx = data.transactions.find((t) => t.id === btn.dataset.id);
@@ -2245,13 +2578,38 @@
       if (btn.classList.contains('edit')) {
         openTxModal(tx);
       } else if (btn.classList.contains('delete')) {
-        if (confirm(`確定要刪除「${tx.note || CATEGORY_MAP[tx.category]?.name || '這筆紀錄'}」(${formatMoney(tx.amount)}) 嗎？`)) {
-          data.transactions = data.transactions.filter((t) => t.id !== tx.id);
+        const snapshot = clone(tx);
+        data.transactions = data.transactions.filter((t) => t.id !== tx.id);
+        saveData();
+        renderAll();
+        showToast(`已刪除「${tx.note || getCategoryMeta(tx.category).name}」`, () => {
+          data.transactions.push(snapshot);
           saveData();
           renderAll();
-          showToast('已刪除交易紀錄');
-        }
+          showToast('已復原刪除的紀錄');
+        });
       }
+    });
+
+    // Tx modal calculator & installment visibility
+    $('txAmount').addEventListener('input', updateCalcPreview);
+    $('txAccount').addEventListener('change', updateInstallmentVisibility);
+    document.querySelectorAll('.calc-op').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const op = btn.dataset.op;
+        const inp = $('txAmount');
+        if (op === '=') {
+          const val = evalAmountExpr(inp.value);
+          if (val !== null) {
+            inp.value = String(val);
+            updateCalcPreview();
+          }
+        } else {
+          inp.value = `${inp.value}${op}`;
+          inp.focus();
+          updateCalcPreview();
+        }
+      });
     });
 
     // Tx modal
@@ -2270,7 +2628,7 @@
     $('txForm').addEventListener('submit', (e) => {
       e.preventDefault();
       const id = $('txId').value;
-      const amount = Number($('txAmount').value);
+      const amount = evalAmountExpr($('txAmount').value);
       const date = $('txDate').value;
       const type = uiState.modalTxType;
       const category = type === 'transfer' ? 'transfer' : $('txCategory').value;
@@ -2278,31 +2636,73 @@
       const toAccountId = type === 'transfer' ? $('txToAccount').value : undefined;
       const note = $('txNote').value.trim();
       const invoiceNo = $('txInvoiceNo').value.trim() || undefined;
+      const rawTags = $('txTags').value.trim();
+      const tags = rawTags
+        ? rawTags
+            .split(/[\s,，]+/)
+            .map((s) => s.trim())
+            .filter(Boolean)
+            .map((s) => (s.startsWith('#') ? s : `#${s}`))
+        : [];
+      const installments = !id && type === 'expense' ? Math.max(1, Number($('txInstallments').value || 1)) : 1;
 
-      if (!amount || amount <= 0 || !date) return;
+      if (!amount || amount <= 0 || !date) {
+        alert('請輸入有效金額或正確算式（例如 120+85）。');
+        return;
+      }
       if (type === 'transfer' && accountId === toAccountId) {
         alert('轉出帳戶與轉入帳戶不可相同！');
         return;
       }
 
-      const payload = {
-        id: id || `tx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        type,
-        amount,
-        category,
-        accountId,
-        ...(toAccountId ? { toAccountId } : {}),
-        date,
-        note,
-        ...(invoiceNo ? { invoiceNo } : {}),
-      };
-
       if (id) {
+        const payload = {
+          id,
+          type,
+          amount,
+          category,
+          accountId,
+          ...(toAccountId ? { toAccountId } : {}),
+          date,
+          note,
+          ...(tags.length > 0 ? { tags } : {}),
+          ...(invoiceNo ? { invoiceNo } : {}),
+        };
         const idx = data.transactions.findIndex((t) => t.id === id);
         if (idx >= 0) data.transactions[idx] = payload;
         showToast('已更新交易紀錄');
+      } else if (installments > 1) {
+        const baseAmt = Math.floor(amount / installments);
+        const remainder = amount - baseAmt * installments;
+        for (let i = 0; i < installments; i++) {
+          data.transactions.push({
+            id: `tx_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 5)}`,
+            type: 'expense',
+            amount: i === 0 ? baseAmt + remainder : baseAmt,
+            category,
+            accountId,
+            date: shiftDateByMonths(date, i),
+            note: `${note || getCategoryMeta(category).name} (第 ${i + 1}/${installments} 期)`,
+            ...(tags.length > 0 ? { tags } : {}),
+            ...(i === 0 && invoiceNo ? { invoiceNo } : {}),
+          });
+        }
+        uiState.selectedMonth = date.slice(0, 7);
+        uiState.allTime = false;
+        showToast(`💳 已自動拆為 ${installments} 期分期入帳`);
       } else {
-        data.transactions.push(payload);
+        data.transactions.push({
+          id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          type,
+          amount,
+          category,
+          accountId,
+          ...(toAccountId ? { toAccountId } : {}),
+          date,
+          note,
+          ...(tags.length > 0 ? { tags } : {}),
+          ...(invoiceNo ? { invoiceNo } : {}),
+        });
         uiState.selectedMonth = date.slice(0, 7);
         uiState.allTime = false;
         showToast(type === 'transfer' ? '已記錄帳戶轉帳' : '已新增記帳紀錄');
@@ -2312,6 +2712,44 @@
       syncControls();
       renderAll();
       closeModal('txModal');
+    });
+
+    // Custom categories manager events
+    $('customCategoryList').addEventListener('click', (e) => {
+      const btn = e.target.closest('.del-cat-btn');
+      if (!btn) return;
+      const cType = btn.dataset.catType;
+      const cId = btn.dataset.catId;
+      data.customCategories[cType] = (data.customCategories[cType] || []).filter((c) => c.id !== cId);
+      saveData();
+      renderCustomCategoriesManager();
+      renderAll();
+      showToast('已刪除自訂分類');
+    });
+
+    $('addCategoryForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const type = $('newCatType').value;
+      const name = $('newCatName').value.trim();
+      const icon = $('newCatIcon').value.trim() || '🏷️';
+      const color = $('newCatColor').value || '#6366f1';
+      if (!name) return;
+      data.customCategories = data.customCategories || { expense: [], income: [] };
+      data.customCategories[type] = data.customCategories[type] || [];
+      data.customCategories[type].push({
+        id: `cat_${Date.now().toString(36)}`,
+        name,
+        icon,
+        color,
+      });
+      saveData();
+      $('newCatName').value = '';
+      renderCustomCategoriesManager();
+      if (!$('txModal').classList.contains('hidden')) {
+        renderCategoryPicker(uiState.modalTxType, uiState.modalSelectedCategory);
+      }
+      renderAll();
+      showToast(`已新增分類「${icon} ${name}」`);
     });
 
     // Scanner, Carrier Barcode & Carrier CSV modal events
@@ -2379,7 +2817,7 @@
       e.preventDefault();
       const fd = new FormData(e.target);
       data.budgets = data.budgets || {};
-      CATEGORIES.expense.forEach((cat) => {
+      getCategories('expense').forEach((cat) => {
         data.budgets[cat.id] = Math.max(0, Number(fd.get(`budget_${cat.id}`) || 0));
       });
       saveData();

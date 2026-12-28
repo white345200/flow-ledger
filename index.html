@@ -52,19 +52,22 @@
       <div class="topbar-actions">
         <button id="openOpeningBtn" class="btn btn-ghost" title="設定現金、銀行與信用卡開帳餘額">
           <span>🏦</span>
-          <span>開帳設定</span>
+          <span>開帳</span>
         </button>
         <button id="openScannerBtn" class="btn btn-ghost" title="手機載具條碼、載具 CSV 匯入與紙本發票掃描">
           <span>🧾</span>
-          <span>載具 / 發票</span>
+          <span>載具/發票</span>
         </button>
         <button id="openRecurringBtn" class="btn btn-ghost" title="每月固定收支一鍵入帳">
           <span>🔄</span>
-          <span class="hide-xs">週期帳單</span>
+          <span class="hide-xs">週期</span>
         </button>
-        <button id="dataModalBtn" class="btn btn-ghost" title="資料備份與匯入">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          <span class="hide-xs">資料</span>
+        <button id="dataModalBtn" class="btn btn-ghost" title="資料備份、匯入與雲端同步">
+          <span>☁️</span>
+          <span class="hide-xs">同步/資料</span>
+        </button>
+        <button id="privacyToggleBtn" class="icon-btn" title="切換隱私遮罩模式（隱藏金額）" aria-label="切換隱私遮罩模式">
+          <span id="privacyIcon">👁️</span>
         </button>
         <button id="themeToggleBtn" class="icon-btn" title="切換深淺色主題" aria-label="切換深淺色主題">
           <span id="themeIcon">🌙</span>
@@ -116,6 +119,9 @@
         </article>
       </section>
 
+      <!-- Smart Financial Insights Bar -->
+      <section class="insights-strip" id="insightsStrip" aria-label="智慧財務洞察"></section>
+
       <!-- Quick Presets Bar -->
       <section class="card quick-bar-card" aria-label="一鍵快選記帳">
         <div class="quick-bar-head">
@@ -143,6 +149,7 @@
             <div class="segmented" role="tablist">
               <button class="seg-btn active" data-trend="monthly" role="tab" aria-selected="true">近 6 個月</button>
               <button class="seg-btn" data-trend="daily" role="tab" aria-selected="false">本月每日</button>
+              <button class="seg-btn" data-trend="yearly" role="tab" aria-selected="false">年度 1-12月</button>
             </div>
           </div>
           <div class="chart-legend" id="trendLegend">
@@ -332,8 +339,18 @@
 
         <div class="form-row-2">
           <label class="field">
-            <span>金額 (NT$)</span>
-            <input type="number" id="txAmount" min="1" step="1" placeholder="例如：250" required />
+            <span class="field-head-row">
+              <span>金額 (NT$)</span>
+              <span id="calcPreview" class="calc-preview hidden"></span>
+            </span>
+            <input type="text" id="txAmount" inputmode="decimal" placeholder="可輸入算式，如 120+85" required />
+            <div class="calc-ops" aria-label="快速算式符號">
+              <button type="button" class="mini-btn calc-op" data-op="+">+</button>
+              <button type="button" class="mini-btn calc-op" data-op="-">−</button>
+              <button type="button" class="mini-btn calc-op" data-op="*">×</button>
+              <button type="button" class="mini-btn calc-op" data-op="/">÷</button>
+              <button type="button" class="mini-btn calc-op" data-op="=">=</button>
+            </div>
           </label>
           <label class="field">
             <span>日期</span>
@@ -342,7 +359,10 @@
         </div>
 
         <div class="field" id="txCategoryGroup">
-          <span>分類</span>
+          <div class="field-head-row">
+            <span>分類</span>
+            <button type="button" id="openCategoriesBtn" class="mini-btn">⚙️ 自訂分類</button>
+          </div>
           <div id="categoryPicker" class="category-grid"></div>
           <input type="hidden" id="txCategory" required />
         </div>
@@ -356,11 +376,26 @@
             <span>轉入帳戶</span>
             <select id="txToAccount"></select>
           </label>
+          <label class="field hidden" id="txInstallmentGroup">
+            <span>信用卡分期（自動拆月）</span>
+            <select id="txInstallments">
+              <option value="1">一次付清</option>
+              <option value="3">分 3 期</option>
+              <option value="6">分 6 期</option>
+              <option value="12">分 12 期</option>
+              <option value="24">分 24 期</option>
+            </select>
+          </label>
           <label class="field" id="txNoteGroup">
             <span>備註</span>
             <input type="text" id="txNote" maxlength="80" placeholder="例如：午餐、ATM領現、繳卡費..." />
           </label>
         </div>
+
+        <label class="field" id="txTagsGroup">
+          <span>專案標籤（選填，空白分隔）</span>
+          <input type="text" id="txTags" maxlength="60" placeholder="例如：#沖繩旅遊 #公司報帳" />
+        </label>
 
         <div class="modal-footer">
           <button type="button" class="btn btn-ghost" data-close="txModal">取消</button>
@@ -633,6 +668,37 @@
         <button class="icon-btn modal-close" data-close="dataModal" aria-label="關閉">✕</button>
       </div>
       <div class="modal-body data-actions-grid">
+        <!-- Cloud Sync via Private GitHub Gist -->
+        <div class="cloud-sync-box">
+          <div class="cloud-sync-head">
+            <h4>☁️ 跨裝置雲端同步（GitHub 私有 Gist）</h4>
+            <span class="kind-tag">免費 · 僅本人可見</span>
+          </div>
+          <p class="modal-hint">填寫您的 GitHub Personal Access Token（僅需勾選 <code>gist</code> 權限），金鑰只存在本機瀏覽器，即可在手機與電腦間一鍵同步帳本。</p>
+          <div class="form-row-2">
+            <label class="field">
+              <span>GitHub Token (gist 權限)</span>
+              <input type="password" id="gistTokenInput" placeholder="ghp_... 或 github_pat_..." autocomplete="off" />
+            </label>
+            <label class="field">
+              <span>Gist ID（留空上傳自動建立）</span>
+              <input type="text" id="gistIdInput" placeholder="自動產生或貼上另一台裝置的 ID" />
+            </label>
+          </div>
+          <div class="scanner-controls">
+            <button type="button" id="gistUploadBtn" class="btn btn-sm btn-primary">⬆️ 上傳同步到雲端</button>
+            <button type="button" id="gistDownloadBtn" class="btn btn-sm btn-ghost">⬇️ 從雲端下載還原</button>
+          </div>
+          <small id="gistStatusText" class="modal-hint"></small>
+        </div>
+
+        <div class="data-action-item">
+          <div>
+            <h4>自訂收支分類管理</h4>
+            <p>自由新增育兒、寵物、保險、孝親等專屬分類。</p>
+          </div>
+          <button type="button" id="openCategoriesFromDataBtn" class="btn btn-ghost">管理分類</button>
+        </div>
         <div class="data-action-item">
           <div>
             <h4>匯出 JSON 完整備份</h4>
@@ -675,7 +741,49 @@
     </div>
   </div>
 
-  <!-- Toast -->
+  <!-- Modal: Custom Categories Manager -->
+  <div id="categoriesModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="categoriesModalTitle">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h3 id="categoriesModalTitle">🏷️ 自訂收支分類管理</h3>
+        <button class="icon-btn modal-close" data-close="categoriesModal" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="customCategoryList" class="stack-fields"></div>
+        <hr class="divider" />
+        <form id="addCategoryForm" class="add-subform">
+          <h4>＋ 新增自訂分類</h4>
+          <div class="form-row-3">
+            <label class="field">
+              <span>類型</span>
+              <select id="newCatType">
+                <option value="expense">💸 支出分類</option>
+                <option value="income">💰 收入分類</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>圖示 Emoji</span>
+              <input type="text" id="newCatIcon" value="👶" maxlength="4" required />
+            </label>
+            <label class="field">
+              <span>代表顏色</span>
+              <input type="color" id="newCatColor" value="#f59e0b" />
+            </label>
+          </div>
+          <label class="field">
+            <span>分類名稱</span>
+            <input type="text" id="newCatName" placeholder="例：育兒開銷、寵物、保險、孝親費" maxlength="16" required />
+          </label>
+          <button type="submit" class="btn btn-primary">新增分類</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mobile Floating Action Button -->
+  <button id="mobileFabBtn" class="mobile-fab" aria-label="快速新增記帳" title="快速新增記帳">＋</button>
+
+  <!-- Toast (supports Undo button) -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="app.js"></script>

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'flowledger-v2.3';
+const CACHE_NAME = 'flowledger-v3.0';
 const CORE_ASSETS = [
   './',
   './index.html',

@@ -1302,11 +1302,12 @@
     renderTransactions();
   }
 
-  // Modal & Mobile Back-Button Navigation helpers
+  // Modal & Mobile Back-Button Navigation helpers (with hash for Android browsers)
   function pushNavLayer(layer) {
     navStack.push(layer);
     try {
-      history.pushState({ flowledgerLayer: layer, depth: navStack.length }, '');
+      const hashTag = layer.type === 'modal' ? `#${layer.id}` : '#filters';
+      history.pushState({ flowledgerLayer: layer, depth: navStack.length }, '', hashTag);
     } catch (_) {
       // ignore if history API restricted on file://
     }

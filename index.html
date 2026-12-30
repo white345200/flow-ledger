@@ -80,6 +80,21 @@
     </header>
 
     <main class="main-content">
+      <!-- Auto-Import Pending Inbox Banner -->
+      <section id="pendingBanner" class="pending-banner hidden" aria-label="待確認自動匯入通知">
+        <div class="pending-banner-left">
+          <span class="pending-icon">📥</span>
+          <div>
+            <strong id="pendingBannerTitle">有 0 筆自動捕捉的消費待確認</strong>
+            <div id="pendingBannerSub" class="pending-sub">點擊核對分類與帳戶，不會互相覆蓋</div>
+          </div>
+        </div>
+        <div class="pending-banner-actions">
+          <button type="button" id="openInboxBtn" class="btn btn-sm btn-primary">查看並確認</button>
+          <button type="button" id="approveAllBannerBtn" class="btn btn-sm btn-ghost">全部入帳</button>
+        </div>
+      </section>
+
       <!-- KPI Cards -->
       <section class="kpi-grid" aria-label="財務總覽指標">
         <article class="card kpi-card kpi-balance">
@@ -694,6 +709,13 @@
 
         <div class="data-action-item">
           <div>
+            <h4>📥 手機通知自動匯入（MacroDroid 設定）</h4>
+            <p>免寫正規式，收到 LINE Pay／銀行／發票存摺通知自動排隊進待確認區。</p>
+          </div>
+          <button type="button" id="openInboxFromDataBtn" class="btn btn-ghost">開啟設定 / 收件匣</button>
+        </div>
+        <div class="data-action-item">
+          <div>
             <h4>自訂收支分類管理</h4>
             <p>自由新增育兒、寵物、保險、孝親等專屬分類。</p>
           </div>
@@ -776,6 +798,43 @@
           </label>
           <button type="submit" class="btn btn-primary">新增分類</button>
         </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Auto-Import Pending Inbox & MacroDroid Guide -->
+  <div id="inboxModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="inboxModalTitle">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h3 id="inboxModalTitle">📥 自動匯入待確認收件匣</h3>
+        <button class="icon-btn modal-close" data-close="inboxModal" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="recurring-top">
+          <p class="modal-hint" id="inboxSummaryHint">收到手機消費通知後會依序排隊存在這裡，不會互相覆蓋。</p>
+          <div class="row-actions">
+            <button type="button" id="simulateInboxBtn" class="btn btn-sm btn-ghost">🧪 模擬 2 筆通知</button>
+            <button type="button" id="approveAllInboxBtn" class="btn btn-sm btn-primary">全部確認入帳</button>
+          </div>
+        </div>
+        <div id="inboxList" class="stack-fields"></div>
+
+        <hr class="divider" />
+        <details class="manual-qr" open>
+          <summary>🤖 Android MacroDroid 3 分鐘自動抓通知教學（免寫程式）</summary>
+          <div class="macro-guide">
+            <ol>
+              <li>Google Play 免費安裝 <strong>MacroDroid</strong>，並開啟「通知存取權限」。</li>
+              <li>新增巨集 → <strong>觸發條件</strong>選「裝置事件 → 收到通知」→ 勾選 <code>發票存摺</code>、<code>LINE</code> 或你的銀行 App。</li>
+              <li><strong>動作</strong>選「網路 → 開啟網站」，貼上下方網址即可（系統會自動從通知文字抓出金額與商店並推測分類！）：</li>
+            </ol>
+            <div class="manual-qr-row">
+              <input type="text" id="macroUrlPreview" readonly />
+              <button type="button" id="copyMacroUrlBtn" class="btn btn-sm btn-primary">複製網址</button>
+            </div>
+            <small class="modal-hint">💡 若手機鎖屏時想避免彈出網頁，可在 MacroDroid 的動作改設「顯示通知（點擊後開啟上方網址）」，晚上有空再一次點開即可全部安全排隊！</small>
+          </div>
+        </details>
       </div>
     </div>
   </div>

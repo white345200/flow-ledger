@@ -1598,6 +1598,87 @@ button, input, select {
   cursor: pointer;
 }
 
+/* Pending Inbox Banner & MacroDroid Guide */
+.pending-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 13px 16px;
+  border-radius: var(--radius);
+  background: var(--primary-soft);
+  border: 1px solid var(--primary);
+}
+
+.pending-banner-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pending-icon {
+  font-size: 1.35rem;
+}
+
+.pending-sub {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.pending-banner-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.inbox-item {
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.inbox-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.inbox-item-controls {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.inbox-item-controls select {
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 0.82rem;
+}
+
+.macro-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+  color: var(--text);
+  line-height: 1.55;
+}
+
+.macro-guide ol {
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 /* Smart Insights Strip */
 .insights-strip {
   display: grid;

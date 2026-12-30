@@ -208,6 +208,7 @@
     if (!Array.isArray(out.recurring)) out.recurring = clone(DEFAULT_DATA.recurring);
     if (!out.budgets) out.budgets = clone(DEFAULT_DATA.budgets);
     if (!out.customCategories) out.customCategories = { expense: [], income: [] };
+    if (!Array.isArray(out.pendingInbox)) out.pendingInbox = [];
     return out;
   }
 
@@ -1292,6 +1293,7 @@
   function renderAll() {
     populateStaticFilters();
     renderAdvFilterChips();
+    renderPendingBanner();
     renderKPIs();
     renderInsights();
     renderPresets();
@@ -1970,6 +1972,239 @@
     img.src = url;
   }
 
+  // ================= Pending Auto-Import Inbox & URL Notification Parser =================
+  function extractAmountFromNotification(text) {
+    const cleaned = String(text || '')
+      .replace(/末[四4]碼\s*\d{4}/g, '')
+      .replace(/卡號[^\d]*\d{4,}/g, '')
+      .replace(/\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2}/g, '')
+      .replace(/\d{1,2}:\d{2}/g, '');
+    const patterns = [
+      /(?:NT\$|NTD|TWD|\$|新台幣)\s*([\d,]+(?:\.\d+)?)/i,
+      /(?:消費|付款|刷卡|扣款|金額|支出|總計|小計)[^\d]{0,4}([\d,]+(?:\.\d+)?)/i,
+      /([\d,]+(?:\.\d+)?)\s*元/,
+    ];
+    for (const re of patterns) {
+      const m = cleaned.match(re);
+      if (m) {
+        const val = Math.round(Number(m[1].replace(/,/g, '')));
+        if (val > 0 && val < 10000000) return val;
+      }
+    }
+    return null;
+  }
+
+  function resolveAccountId(hint, text) {
+    if (hint) {
+      const byId = data.accounts.find((a) => a.id === hint);
+      if (byId) return byId.id;
+      const byKind = data.accounts.find((a) => a.kind === hint);
+      if (byKind) return byKind.id;
+    }
+    const combined = `${hint || ''} ${text || ''}`;
+    if (/信用卡|刷卡|銀行|中信|國泰|玉山|台新|富邦|VISA|Master/i.test(combined)) {
+      const card = data.accounts.find((a) => a.kind === 'card');
+      if (card) return card.id;
+    }
+    if (/LINE Pay|街口|悠遊卡|行動支付|Apple Pay|全支付/i.test(combined)) {
+      const epay = data.accounts.find((a) => a.kind === 'epay');
+      if (epay) return epay.id;
+    }
+    return data.accounts[0]?.id || 'cash';
+  }
+
+  function enqueuePendingItem(rawItem) {
+    const amount = Number(rawItem.amount);
+    if (!amount || amount <= 0) return false;
+    const date = rawItem.date || getTodayStr();
+    const note = String(rawItem.note || '自動捕捉消費').trim().slice(0, 80);
+    const isDup =
+      data.pendingInbox.some((p) => p.amount === amount && p.date === date && p.note === note) ||
+      data.transactions.some((t) => t.amount === amount && t.date === date && t.note === note);
+    if (isDup) return false;
+
+    data.pendingInbox.push({
+      id: `pend_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      amount,
+      note,
+      category: rawItem.category || guessCategoryFromText(note),
+      accountId: resolveAccountId(rawItem.accountId, `${rawItem.source || ''} ${note}`),
+      date,
+      source: rawItem.source || '自動匯入',
+      createdAt: new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' }),
+    });
+    return true;
+  }
+
+  function renderPendingBanner() {
+    const banner = $('pendingBanner');
+    if (!banner) return;
+    const count = data.pendingInbox.length;
+    if (count === 0) {
+      banner.classList.add('hidden');
+      return;
+    }
+    const total = data.pendingInbox.reduce((s, p) => s + Number(p.amount), 0);
+    $('pendingBannerTitle').textContent = `有 ${count} 筆自動捕捉的消費待確認（合計 ${formatMoney(total)}）`;
+    $('pendingBannerSub').textContent = '已安全排隊保存，不會互相覆蓋，有空時點開一次核對即可';
+    banner.classList.remove('hidden');
+  }
+
+  function renderInboxModal() {
+    const listEl = $('inboxList');
+    const baseOrigin = /^https?:/.test(location.protocol)
+      ? `${location.origin}${location.pathname}`
+      : 'https://white345200.github.io/flow-ledger/';
+    $('macroUrlPreview').value = `${baseOrigin}?queue=1&source={not_app_name}&text={not_title}%20{not_text}`;
+
+    const items = data.pendingInbox || [];
+    $('approveAllInboxBtn').disabled = items.length === 0;
+    if (items.length === 0) {
+      listEl.innerHTML = '<p class="modal-hint">目前沒有待確認的自動捕捉通知。可以點上方「🧪 模擬 2 筆通知」體驗排隊效果！</p>';
+      return;
+    }
+
+    const expCats = getCategories('expense');
+    listEl.innerHTML = items
+      .map((item) => {
+        const catOpts = expCats
+          .map((c) => `<option value="${c.id}" ${c.id === item.category ? 'selected' : ''}>${c.icon} ${escapeHtml(c.name)}</option>`)
+          .join('');
+        const accOpts = data.accounts
+          .map((a) => `<option value="${a.id}" ${a.id === item.accountId ? 'selected' : ''}>${a.icon} ${escapeHtml(a.name)}</option>`)
+          .join('');
+        return `
+          <div class="inbox-item" data-pend-id="${escapeHtml(item.id)}">
+            <div class="inbox-item-top">
+              <div>
+                <strong>${escapeHtml(item.note)}</strong>
+                <div class="account-meta">${escapeHtml(item.date)} ${escapeHtml(item.createdAt || '')} · 來源：${escapeHtml(item.source)}</div>
+              </div>
+              <strong class="text-expense">${formatMoney(item.amount)}</strong>
+            </div>
+            <div class="inbox-item-controls">
+              <select class="pend-cat-sel" aria-label="選擇分類">${catOpts}</select>
+              <select class="pend-acc-sel" aria-label="選擇帳戶">${accOpts}</select>
+              <div class="row-actions">
+                <button type="button" class="btn btn-sm btn-primary approve-pend-btn">✓ 入帳</button>
+                <button type="button" class="action-link delete dismiss-pend-btn">略過</button>
+              </div>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  function openInboxModal() {
+    renderInboxModal();
+    openModal('inboxModal');
+  }
+
+  function approvePendingItem(pendId) {
+    const idx = data.pendingInbox.findIndex((p) => p.id === pendId);
+    if (idx < 0) return false;
+    const item = data.pendingInbox[idx];
+    data.transactions.push({
+      id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      type: 'expense',
+      amount: Number(item.amount),
+      category: item.category,
+      accountId: item.accountId,
+      date: item.date,
+      note: item.note,
+      tags: ['#自動匯入'],
+    });
+    data.pendingInbox.splice(idx, 1);
+    return true;
+  }
+
+  function approveAllPending() {
+    const count = data.pendingInbox.length;
+    if (count === 0) return;
+    while (data.pendingInbox.length > 0) {
+      approvePendingItem(data.pendingInbox[0].id);
+    }
+    saveData();
+    renderInboxModal();
+    renderAll();
+    showToast(`✅ 已確認並入帳全部 ${count} 筆自動捕捉紀錄`);
+  }
+
+  function handleIncomingUrlParams() {
+    const params = new URLSearchParams(window.location.search);
+    const isQueue = params.get('queue') === '1';
+    const isAuto = params.get('auto') === '1';
+    const isQuick = params.get('quickAdd') === '1';
+    if (!isQueue && !isAuto && !isQuick) return;
+
+    const rawText = (params.get('text') || params.get('note') || '').trim();
+    const rawAmt = params.get('amount');
+    const amount = rawAmt ? evalAmountExpr(rawAmt.replace(/[^\d+\-*/().]/g, '')) : extractAmountFromNotification(rawText);
+    const source = (params.get('source') || '手機通知').trim();
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(params.get('date') || '') ? params.get('date') : getTodayStr();
+    const accountHint = params.get('account') || '';
+    const categoryHint = params.get('category') || '';
+
+    // Clean query string immediately so refresh doesn't duplicate
+    try {
+      history.replaceState(null, '', window.location.pathname);
+    } catch (_) {}
+
+    if (!amount || amount <= 0) {
+      showToast('⚠️ 通知中未偵測到有效金額，已略過');
+      return;
+    }
+
+    const note = rawText || `${source} 消費`;
+    const category = categoryHint || guessCategoryFromText(note);
+    const accountId = resolveAccountId(accountHint, `${source} ${note}`);
+
+    if (isQueue) {
+      const added = enqueuePendingItem({ amount, note, category, accountId, date, source });
+      if (added) {
+        saveData();
+        renderAll();
+        showToast(`📥 已安全排隊進待確認區：${formatMoney(amount)}（${note.slice(0, 18)}）`);
+      } else {
+        showToast('ℹ️ 此筆通知已存在，已自動防重複略過');
+      }
+    } else if (isAuto) {
+      const newId = `tx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      data.transactions.push({
+        id: newId,
+        type: 'expense',
+        amount,
+        category,
+        accountId,
+        date,
+        note,
+        tags: ['#自動匯入'],
+      });
+      saveData();
+      uiState.selectedMonth = date.slice(0, 7);
+      uiState.allTime = false;
+      syncControls();
+      renderAll();
+      showToast(`⚡ 已自動入帳：${formatMoney(amount)}`, () => {
+        data.transactions = data.transactions.filter((t) => t.id !== newId);
+        saveData();
+        renderAll();
+        showToast('已復原自動入帳紀錄');
+      });
+    } else if (isQuick) {
+      openTxModal(null, {
+        title: `來自 ${source} 的快速記帳`,
+        type: 'expense',
+        amount,
+        date,
+        category,
+        accountId,
+        note,
+      });
+    }
+  }
+
   // ================= Modals: Budgets, Accounts, Presets, Recurring, Custom Categories, Cloud Sync =================
   function renderCustomCategoriesManager() {
     const el = $('customCategoryList');
@@ -2378,6 +2613,68 @@
       closeModal('dataModal', true);
       navStack = navStack.filter((l) => !(l.type === 'modal' && l.id === 'dataModal'));
       openCategoriesModal();
+    });
+    $('openInboxFromDataBtn').addEventListener('click', () => {
+      closeModal('dataModal', true);
+      navStack = navStack.filter((l) => !(l.type === 'modal' && l.id === 'dataModal'));
+      openInboxModal();
+    });
+    $('openInboxBtn').addEventListener('click', openInboxModal);
+    $('approveAllBannerBtn').addEventListener('click', approveAllPending);
+    $('approveAllInboxBtn').addEventListener('click', () => {
+      approveAllPending();
+      if (data.pendingInbox.length === 0) closeModal('inboxModal');
+    });
+    $('simulateInboxBtn').addEventListener('click', () => {
+      const a = enqueuePendingItem({ amount: 115, note: 'LINE Pay 已付款 NT$115 路易莎咖啡', source: 'LINE Pay' });
+      const b = enqueuePendingItem({ amount: 245, note: '發票存摺新發票：7-11 消費 245 元', source: '發票存摺' });
+      if (a || b) {
+        saveData();
+        renderInboxModal();
+        renderAll();
+        showToast('🧪 已模擬加入 2 筆通知到待確認區');
+      } else {
+        showToast('範例通知已在待確認區中（已自動防重複）');
+      }
+    });
+    $('copyMacroUrlBtn').addEventListener('click', async () => {
+      const val = $('macroUrlPreview').value;
+      try {
+        await navigator.clipboard.writeText(val);
+        showToast('📋 已複製 MacroDroid 專用網址');
+      } catch (_) {
+        $('macroUrlPreview').select();
+        document.execCommand('copy');
+        showToast('📋 已複製 MacroDroid 專用網址');
+      }
+    });
+    $('inboxList').addEventListener('change', (e) => {
+      const row = e.target.closest('.inbox-item');
+      if (!row) return;
+      const item = data.pendingInbox.find((p) => p.id === row.dataset.pendId);
+      if (!item) return;
+      if (e.target.classList.contains('pend-cat-sel')) item.category = e.target.value;
+      if (e.target.classList.contains('pend-acc-sel')) item.accountId = e.target.value;
+      saveData();
+    });
+    $('inboxList').addEventListener('click', (e) => {
+      const row = e.target.closest('.inbox-item');
+      if (!row) return;
+      const id = row.dataset.pendId;
+      if (e.target.closest('.approve-pend-btn')) {
+        if (approvePendingItem(id)) {
+          saveData();
+          renderInboxModal();
+          renderAll();
+          showToast('✓ 已確認入帳');
+        }
+      } else if (e.target.closest('.dismiss-pend-btn')) {
+        data.pendingInbox = data.pendingInbox.filter((p) => p.id !== id);
+        saveData();
+        renderInboxModal();
+        renderAll();
+        showToast('已略過該筆通知');
+      }
     });
     $('quickTransferBtn').addEventListener('click', () => openTxModal(null, { title: '帳戶轉帳 / 領現 / 繳卡費', type: 'transfer' }));
     $('openScannerBtn').addEventListener('click', () => {
@@ -3115,4 +3412,5 @@
   syncControls();
   bindEvents();
   renderAll();
+  handleIncomingUrlParams();
 })();

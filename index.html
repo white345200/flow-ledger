@@ -66,6 +66,10 @@
           <span>☁️</span>
           <span class="hide-xs">同步/資料</span>
         </button>
+        <button id="openHelpBtn" class="btn btn-ghost" title="使用說明與 MacroDroid 自動記帳教學">
+          <span>📖</span>
+          <span>說明</span>
+        </button>
         <button id="privacyToggleBtn" class="icon-btn" title="切換隱私遮罩模式（隱藏金額）" aria-label="切換隱私遮罩模式">
           <span id="privacyIcon">👁️</span>
         </button>
@@ -835,6 +839,134 @@
             <small class="modal-hint">💡 若手機鎖屏時想避免彈出網頁，可在 MacroDroid 的動作改設「顯示通知（點擊後開啟上方網址）」，晚上有空再一次點開即可全部安全排隊！</small>
           </div>
         </details>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Built-in User Guide & MacroDroid Setup Tutorial -->
+  <div id="helpModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="helpModalTitle">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h3 id="helpModalTitle">📖 使用說明與自動記帳教學</h3>
+        <button class="icon-btn modal-close" data-close="helpModal" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="segmented help-tabs" role="tablist">
+          <button type="button" class="seg-btn active" data-help-tab="macro" role="tab">🤖 MacroDroid 自動抓通知</button>
+          <button type="button" class="seg-btn" data-help-tab="basics" role="tab">🏦 開帳與信用卡</button>
+          <button type="button" class="seg-btn" data-help-tab="invoice" role="tab">🧾 載具與發票</button>
+          <button type="button" class="seg-btn" data-help-tab="sync" role="tab">☁️ 跨裝置同步</button>
+        </div>
+
+        <!-- Help Tab 1: MacroDroid -->
+        <div id="helpTabMacro" class="help-pane">
+          <div class="help-card">
+            <h4>⚡ 運作原理（免寫程式、一天多筆也不會互蓋）</h4>
+            <p>當你的 Android 手機收到 <strong>LINE Pay、銀行刷卡、街口或發票存摺</strong> 的消費通知時，MacroDroid 會把通知文字送到 FlowLedger 專屬網址；系統會自動避開卡號末四碼與時間、精準抓出金額並推測分類，安全排隊存進 <strong>「📥 待確認收件匣」</strong>，等你晚上有空再一次核對入帳！</p>
+          </div>
+
+          <div class="help-card">
+            <h4>📋 步驟 1：複製 FlowLedger 專用自動匯入網址</h4>
+            <div class="manual-qr-row">
+              <input type="text" id="helpMacroUrlInput" readonly />
+              <button type="button" id="helpCopyMacroUrlBtn" class="btn btn-sm btn-primary">複製網址</button>
+            </div>
+            <small class="modal-hint">參數說明：<code>queue=1</code> 代表自動排隊進待確認區（不會互蓋，也自動防重複）；想完全免確認直接入帳可把 <code>queue=1</code> 改成 <code>auto=1</code>。</small>
+          </div>
+
+          <div class="help-card">
+            <h4>🛠️ 步驟 2：在 Android 手機設定 MacroDroid（約 3 分鐘）</h4>
+            <ol class="help-steps">
+              <li>到 Google Play 免費安裝 <strong>MacroDroid</strong>（免費版可建 5 條規則，介面有繁體中文）。</li>
+              <li>開啟 App → 依提示允許 <strong>「通知存取權限」</strong>（並建議在手機設定把 MacroDroid 電池改為「無限制」避免被系統休眠）。</li>
+              <li>點首頁 <strong>「新增巨集」</strong>：
+                <ul>
+                  <li><strong>觸發條件（紅色＋）</strong>：選 <code>裝置事件 → 收到通知</code> → 選「選擇應用程式」→ 勾選你想自動記帳的 App（例如：<code>發票存摺</code>、<code>LINE</code>、你的銀行 App、<code>街口支付</code>）。</li>
+                  <li><strong>動作（藍色＋）二選一</strong>：
+                    <br/>• <strong>即時排隊模式</strong>：選 <code>網路 → 開啟網站</code> → 貼上步驟 1 複製的網址。
+                    <br/>• <strong>鎖屏不打擾模式（推薦）</strong>：選 <code>通知 → 顯示通知</code>，標題填「新消費待記帳」，並設定「點擊通知時執行 → 開啟網站」貼上步驟 1 網址，晚上有空再依序點開即可。</li>
+                  <li><strong>約束條件（綠色）</strong>：可留空，或加上「通知文字包含 <code>元</code> 或 <code>$</code>」過濾廣告推播。</li>
+                </ul>
+              </li>
+              <li>右上角替巨集命名（如「自動記帳」）並儲存啟用！</li>
+            </ol>
+          </div>
+
+          <div class="help-card">
+            <h4>❓ 常見問題 Q&amp;A</h4>
+            <ul class="help-qa">
+              <li><strong>一天累積 3～5 筆沒馬上確認會怎樣？</strong><br/>每一筆都會安全排隊存在「📥 待確認收件匣」，不會互相覆蓋，重複通知也會自動略過。</li>
+              <li><strong>會不會誤抓卡號末四碼（例如 1234）當成金額？</strong><br/>不會！系統解析前已自動濾除「末四碼／卡號／日期／時間」，只抓 <code>NT$</code>、<code>$</code>、<code>元</code> 旁的金額。</li>
+            </ul>
+            <div class="scanner-controls" style="margin-top:8px;">
+              <button type="button" id="helpOpenInboxBtn" class="btn btn-sm btn-primary">開啟待確認收件匣</button>
+              <button type="button" id="helpSimInboxBtn" class="btn btn-sm btn-ghost">🧪 立即模擬 2 筆通知體驗</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Help Tab 2: Basics / Opening / Credit Card -->
+        <div id="helpTabBasics" class="help-pane hidden">
+          <div class="help-card">
+            <h4>🏦 如何正式「開帳」？</h4>
+            <ol class="help-steps">
+              <li>點頂部 <strong>「🏦 開帳」</strong> 按鈕。</li>
+              <li>勾選 <strong>「從今天正式開帳（清除目前交易紀錄）」</strong> 清空示範資料。</li>
+              <li>填寫你現在真實的：現金餘額、各銀行活存、行動支付餘額、以及信用卡目前未繳卡費與結帳日（下方可自由新增多間銀行或信用卡）。</li>
+              <li>按下 <strong>「完成開帳 / 儲存帳戶」</strong>，首頁總資產與各帳本就完全對齊現實！</li>
+            </ol>
+          </div>
+          <div class="help-card">
+            <h4>💳 信用卡消費、分期與繳卡費怎麼記？</h4>
+            <ul class="help-qa">
+              <li><strong>刷卡消費</strong>：新增支出時帳戶選「信用卡」，系統會自動累計「待繳卡費」並從淨資產扣除。</li>
+              <li><strong>信用卡分期</strong>：支出選信用卡時會自動出現「分期期數（3/6/12/24 期）」，自動拆進未來各月份。</li>
+              <li><strong>繳卡費 / ATM 領現</strong>：這類資金在自己帳戶間移動不算支出！請點信用卡卡片上的 <strong>「繳卡費」</strong> 或使用 <strong>「🔁 轉帳」</strong>（銀行 → 現金／信用卡），兩邊餘額都會自動正確更新。</li>
+            </ul>
+          </div>
+          <div class="help-card">
+            <h4>⚡ 提升記帳速度的小技巧</h4>
+            <ul class="help-qa">
+              <li><strong>金額欄小算盤</strong>：可直接輸入 <code>120+85+40</code> 或按快捷 <code>+ − × ÷ =</code> 自動加總。</li>
+              <li><strong>一鍵快選＋復原</strong>：常買的咖啡、午餐設成快選，點一下 2 秒入帳，按錯點下方「復原」立刻取消。</li>
+              <li><strong>隱私遮罩（👁️）</strong>：在外面記帳點一下眼睛圖示，所有金額瞬間隱藏成 <code>NT$ ••••</code>。</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Help Tab 3: Carrier & Invoice -->
+        <div id="helpTabInvoice" class="help-pane hidden">
+          <div class="help-card">
+            <h4>📱 我的手機載具條碼（Code 39）</h4>
+            <p>點頂部 <strong>「🧾 載具/發票」</strong> → 輸入 <code>/</code> 開頭共 8 碼的手機條碼並儲存，系統會產生標準高對比條碼存在本機，結帳調高螢幕亮度就能直接給店員刷。</p>
+          </div>
+          <div class="help-card">
+            <h4>📥 批次匯入雲端發票 CSV（財政部／發票存摺）</h4>
+            <p>從財政部電子發票大平台或發票存摺等 App 匯出發票明細 CSV，切到 <strong>「📥 匯入載具 CSV」</strong> 上傳即可：</p>
+            <ul class="help-qa">
+              <li>自動辨識 <strong>UTF-8 與 Big5</strong> 編碼（台灣大平台 CSV 不會亂碼）。</li>
+              <li>自動推測消費分類、自動跳過作廢發票、並依<strong>發票號碼防重複入帳</strong>。</li>
+            </ul>
+          </div>
+          <div class="help-card">
+            <h4>📷 掃描紙本電子發票 QR Code</h4>
+            <p>切到 <strong>「📷 掃描紙本發票」</strong>，對準電子發票證明聯<strong>左側 QR Code</strong>（或直接拍照選圖），自動帶入日期、金額、品名與分類。</p>
+          </div>
+        </div>
+
+        <!-- Help Tab 4: Cloud Sync -->
+        <div id="helpTabSync" class="help-pane hidden">
+          <div class="help-card">
+            <h4>☁️ 手機 ↔ 電腦免費跨裝置同步（GitHub 私有 Gist）</h4>
+            <p>因為 FlowLedger 是純靜態網頁，資料預設存在各自裝置的瀏覽器中。若要跨裝置同步，可用你自己的 GitHub 帳號建立完全私密的免費備份：</p>
+            <ol class="help-steps">
+              <li>登入 GitHub → 前往 <code>Settings → Developer settings → Personal access tokens → Tokens (classic)</code>。</li>
+              <li>點 <strong>Generate new token (classic)</strong>，只勾選 <strong><code>gist</code></strong> 這一項權限即可，複製產生的 Token（<code>ghp_...</code>）。</li>
+              <li>在 FlowLedger 點 <strong>「☁️ 同步/資料」</strong>，貼上 Token（只存在本機瀏覽器，不會上傳給任何人）→ 按 <strong>「⬆️ 上傳同步到雲端」</strong>，系統會自動建立一組私有 Gist ID。</li>
+              <li>到另一台手機或電腦輸入同組 Token → 按 <strong>「⬇️ 從雲端下載還原」</strong>，帳本瞬間同步！</li>
+            </ol>
+          </div>
+        </div>
       </div>
     </div>
   </div>

@@ -2050,12 +2050,16 @@
     banner.classList.remove('hidden');
   }
 
-  function renderInboxModal() {
-    const listEl = $('inboxList');
+  function getMacroDroidUrl() {
     const baseOrigin = /^https?:/.test(location.protocol)
       ? `${location.origin}${location.pathname}`
       : 'https://white345200.github.io/flow-ledger/';
-    $('macroUrlPreview').value = `${baseOrigin}?queue=1&source={not_app_name}&text={not_title}%20{not_text}`;
+    return `${baseOrigin}?queue=1&source={not_app_name}&text={not_title}%20{not_text}`;
+  }
+
+  function renderInboxModal() {
+    const listEl = $('inboxList');
+    $('macroUrlPreview').value = getMacroDroidUrl();
 
     const items = data.pendingInbox || [];
     $('approveAllInboxBtn').disabled = items.length === 0;
@@ -2094,6 +2098,22 @@
         `;
       })
       .join('');
+  }
+
+  function switchHelpTab(tab) {
+    document.querySelectorAll('[data-help-tab]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.helpTab === tab);
+    });
+    $('helpTabMacro').classList.toggle('hidden', tab !== 'macro');
+    $('helpTabBasics').classList.toggle('hidden', tab !== 'basics');
+    $('helpTabInvoice').classList.toggle('hidden', tab !== 'invoice');
+    $('helpTabSync').classList.toggle('hidden', tab !== 'sync');
+  }
+
+  function openHelpModal(tab = 'macro') {
+    $('helpMacroUrlInput').value = getMacroDroidUrl();
+    switchHelpTab(tab);
+    openModal('helpModal');
   }
 
   function openInboxModal() {
@@ -2620,6 +2640,38 @@
       openInboxModal();
     });
     $('openInboxBtn').addEventListener('click', openInboxModal);
+    $('openHelpBtn').addEventListener('click', () => openHelpModal('macro'));
+    document.querySelectorAll('[data-help-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => switchHelpTab(btn.dataset.helpTab));
+    });
+    $('helpCopyMacroUrlBtn').addEventListener('click', async () => {
+      const val = $('helpMacroUrlInput').value;
+      try {
+        await navigator.clipboard.writeText(val);
+        showToast('📋 已複製 MacroDroid 專用網址');
+      } catch (_) {
+        $('helpMacroUrlInput').select();
+        document.execCommand('copy');
+        showToast('📋 已複製 MacroDroid 專用網址');
+      }
+    });
+    $('helpOpenInboxBtn').addEventListener('click', () => {
+      closeModal('helpModal', true);
+      navStack = navStack.filter((l) => !(l.type === 'modal' && l.id === 'helpModal'));
+      openInboxModal();
+    });
+    $('helpSimInboxBtn').addEventListener('click', () => {
+      const a = enqueuePendingItem({ amount: 115, note: 'LINE Pay 已付款 NT$115 路易莎咖啡', source: 'LINE Pay' });
+      const b = enqueuePendingItem({ amount: 245, note: '發票存摺新發票：7-11 消費 245 元', source: '發票存摺' });
+      if (a || b) {
+        saveData();
+        renderAll();
+      }
+      closeModal('helpModal', true);
+      navStack = navStack.filter((l) => !(l.type === 'modal' && l.id === 'helpModal'));
+      openInboxModal();
+      showToast('🧪 已模擬 2 筆消費通知進待確認區');
+    });
     $('approveAllBannerBtn').addEventListener('click', approveAllPending);
     $('approveAllInboxBtn').addEventListener('click', () => {
       approveAllPending();

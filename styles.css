@@ -1679,6 +1679,68 @@ button, input, select {
   gap: 4px;
 }
 
+/* Built-in Help Guide Modal */
+.help-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  width: 100%;
+}
+
+.help-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.help-card {
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.85rem;
+  line-height: 1.6;
+}
+
+.help-card h4 {
+  font-size: 0.92rem;
+  color: var(--text);
+}
+
+.help-card code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.78rem;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.help-steps,
+.help-qa {
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.help-steps ul {
+  padding-left: 16px;
+  margin-top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+@media (max-width: 640px) {
+  .help-tabs {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 4px;
+  }
+}
+
 /* Smart Insights Strip */
 .insights-strip {
   display: grid;
